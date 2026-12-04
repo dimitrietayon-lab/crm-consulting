@@ -44,7 +44,9 @@
       "Bash(echo exit:$?:*)",
       "Bash(grep:*)",
       "Bash(curl:*)",
-      "WebFetch(domain:encrypted-tbn0.gstatic.com)"
+      "WebFetch(domain:encrypted-tbn0.gstatic.com)",
+      "Bash(dir:*)",
+      "Bash(npx eslint:*)"
     ]
   }
 }

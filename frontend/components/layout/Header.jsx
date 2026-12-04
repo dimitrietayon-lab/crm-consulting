@@ -56,7 +56,6 @@ const AKQUISE_TITLES = {
   '/akquise/contacts':  'Kontakte',
   '/akquise/reporting': 'Reporting',
   '/akquise/market':    'Marktauswahl',
-  '/akquise/capacity':  'Planung',
   '/akquise/bafa':      'Förderungen',
   '/akquise/workflows': 'Akquise-Workflows',
   '/akquise/settings':  'Akquise-Einstellungen',
@@ -79,6 +78,9 @@ function getPageTitle(pathname) {
   }
   if (/^\/akquise\/[^/]+\/prozess$/.test(pathname)) return 'Akquise-Prozess'
   if (pathname.startsWith('/akquise/')) return 'Zielkunde'
+  if (/^\/ai-opportunities\/[^/]+$/.test(pathname)) return 'KI-Opportunities'
+  if (/^\/key-accounts\/[^/]+$/.test(pathname)) return 'Key Account'
+  if (/^\/accounts\/[^/]+$/.test(pathname)) return 'Account'
   if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname]
   const base = '/' + pathname.split('/').filter(Boolean)[0]
   return PAGE_TITLES[base] || 'CRM'
@@ -129,8 +131,17 @@ export default function Header() {
   const pathname = usePathname()
   const router = useRouter()
   const user = getAuthUser()
-  const title = getPageTitle(pathname)
+  const [dynamicTitle, setDynamicTitle] = useState(null)
+  const title = dynamicTitle || getPageTitle(pathname)
   const crumbs = getBreadcrumb(pathname, title)
+
+  // Dynamischer Seitentitel (gesetzt von Detailseiten via Custom Event)
+  useEffect(() => {
+    setDynamicTitle(null)
+    const handler = () => setDynamicTitle(window.__pageTitle || null)
+    window.addEventListener('page-title-changed', handler)
+    return () => window.removeEventListener('page-title-changed', handler)
+  }, [pathname])
 
   const [notifications, setNotifications] = useState([])
   const [sprintReminders, setSprintReminders] = useState([])

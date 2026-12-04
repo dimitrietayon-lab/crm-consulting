@@ -17,13 +17,19 @@ function priority(value) {
   return toInt(value, { min: 1, max: 5, defaultValue: 3 });
 }
 
-// Pakete inklusive ihrer enthaltenen Leistungen (mit Umfang)
+// Umfang-Vorlagen inklusive ihrer Berater-Rollen (mit Umfang)
 const PACKAGE_INCLUDE = {
-  services: {
+  // Zugehörige Dienstleistung des Umfangs (optional)
+  service: { select: { id: true, name: true } },
+  roles: { orderBy: { role: 'asc' } },
+};
+
+// Pakete inklusive ihrer Positionen (Leistung + gewählter Umfang)
+const BUNDLE_INCLUDE = {
+  items: {
     include: {
-      service: {
-        select: { id: true, name: true, category: true, unit: true, dayRate: true, fixedFee: true },
-      },
+      service: { select: { id: true, name: true, unit: true } },
+      umfang: { select: { id: true, key: true, label: true } },
     },
     orderBy: { createdAt: 'asc' },
   },
@@ -33,16 +39,21 @@ function loadPackages() {
   return prisma.acquisitionPackageInfo.findMany({ include: PACKAGE_INCLUDE, orderBy: { price: 'asc' } });
 }
 
+function loadBundles() {
+  return prisma.acquisitionBundle.findMany({ include: BUNDLE_INCLUDE, orderBy: { label: 'asc' } });
+}
+
 // GET /api/acquisition-market — komplette Marktkonfiguration
 router.get('/', async (req, res) => {
   try {
-    const [regions, wzMappings, packages, segments] = await Promise.all([
+    const [regions, wzMappings, packages, segments, bundles] = await Promise.all([
       prisma.acquisitionRegion.findMany({ orderBy: [{ priority: 'asc' }, { bundesland: 'asc' }] }),
       prisma.acquisitionWzMapping.findMany({ orderBy: [{ priority: 'asc' }, { wzCode: 'asc' }] }),
       loadPackages(),
       prisma.acquisitionSegment.findMany({ orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
+      loadBundles(),
     ]);
-    res.json({ regions, wzMappings, packages, segments });
+    res.json({ regions, wzMappings, packages, segments, bundles });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -134,18 +145,24 @@ router.put('/packages', async (req, res) => {
       if (!key || !label) continue;
       const price = Number(p.price);
 
-      // Leistungen mit Umfang (Menge) – Dubletten werden zusammengefasst
-      const services = [];
-      const seenServices = new Set();
-      for (const s of asArray(p.services)) {
-        const serviceId = text(s?.serviceId || s?.id);
-        if (!serviceId || seenServices.has(serviceId)) continue;
-        seenServices.add(serviceId);
-        services.push({
-          serviceId,
-          quantity: Math.max(1, toInt(s?.quantity, { defaultValue: 1 })),
+      // Berater-Rollen mit Umfang (Headcount) – Dubletten werden zusammengefasst
+      const roles = [];
+      const seenRoles = new Set();
+      for (const r of asArray(p.roles)) {
+        const role = text(r?.role || r?.key);
+        if (!role || seenRoles.has(role)) continue;
+        seenRoles.add(role);
+        roles.push({
+          role,
+          label: text(r?.label) || null,
+          headcount: Math.max(1, toInt(r?.headcount, { defaultValue: 1 })),
         });
       }
+
+      const rawDuration = toInt(p.duration, { defaultValue: null });
+      const durationUnit = ['day', 'week', 'month'].includes(text(p.durationUnit))
+        ? text(p.durationUnit)
+        : 'day';
 
       byKey.set(key, {
         key,
@@ -153,39 +170,130 @@ router.put('/packages', async (req, res) => {
         price: Number.isFinite(price) ? price : 0,
         description: text(p.description),
         active: toBool(p.active, { defaultValue: true }),
-        services,
+        duration: rawDuration != null && rawDuration > 0 ? rawDuration : null,
+        durationUnit,
+        serviceId: text(p.serviceId) || null,
+        roles,
       });
     }
     if (byKey.size === 0) return res.status(400).json({ error: 'Keine gültigen Pakete übergeben' });
 
     const keys = [...byKey.keys()];
     await prisma.$transaction(async (tx) => {
-      // Entfernte Pakete löschen (Leistungen via FK-Cascade)
+      // Entfernte Umfang-Vorlagen löschen (Rollen via FK-Cascade)
       await tx.acquisitionPackageInfo.deleteMany({ where: { key: { notIn: keys } } });
 
       for (const row of byKey.values()) {
-        const { services, ...info } = row;
+        const { roles, ...info } = row;
         await tx.acquisitionPackageInfo.upsert({
           where: { key: row.key },
           create: info,
           update: info,
         });
 
-        const serviceIds = services.map((s) => s.serviceId);
-        await tx.acquisitionPackageService.deleteMany({
-          where: { package: row.key, serviceId: { notIn: serviceIds } },
+        const roleKeys = roles.map((r) => r.role);
+        await tx.acquisitionPackageRole.deleteMany({
+          where: { package: row.key, role: { notIn: roleKeys } },
         });
-        for (const s of services) {
-          await tx.acquisitionPackageService.upsert({
-            where: { package_serviceId: { package: row.key, serviceId: s.serviceId } },
-            create: { package: row.key, serviceId: s.serviceId, quantity: s.quantity },
-            update: { quantity: s.quantity },
+        for (const r of roles) {
+          await tx.acquisitionPackageRole.upsert({
+            where: { package_role: { package: row.key, role: r.role } },
+            create: { package: row.key, role: r.role, label: r.label, headcount: r.headcount },
+            update: { label: r.label, headcount: r.headcount },
           });
         }
       }
     });
 
     res.json(await loadPackages());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /api/acquisition-market/bundles — Pakete (Leistungen + Umfang) ersetzen
+router.put('/bundles', async (req, res) => {
+  try {
+    const rows = asArray(req.body?.bundles);
+    const byKey = new Map();
+    for (const b of rows) {
+      const key = text(b.key);
+      const label = text(b.label);
+      if (!key || !label) continue;
+
+      // Positionen: Leistung + gewählter Umfang, Dubletten zusammengefasst
+      const items = [];
+      const seenItems = new Set();
+      for (const item of asArray(b.items)) {
+        const serviceId = text(item?.serviceId);
+        const umfangKey = text(item?.umfangKey);
+        if (!serviceId || !umfangKey) continue;
+        const dedupeKey = `${serviceId}::${umfangKey}`;
+        if (seenItems.has(dedupeKey)) continue;
+        seenItems.add(dedupeKey);
+        items.push({
+          serviceId,
+          umfangKey,
+          quantity: Math.max(1, toInt(item?.quantity, { defaultValue: 1 })),
+        });
+      }
+
+      byKey.set(key, {
+        key,
+        label,
+        description: text(b.description),
+        active: toBool(b.active, { defaultValue: true }),
+        items,
+      });
+    }
+    if (byKey.size === 0) return res.status(400).json({ error: 'Keine gültigen Pakete übergeben' });
+
+    const keys = [...byKey.keys()];
+    await prisma.$transaction(async (tx) => {
+      // Entfernte Pakete löschen (Positionen via FK-Cascade)
+      await tx.acquisitionBundle.deleteMany({ where: { key: { notIn: keys } } });
+
+      for (const row of byKey.values()) {
+        const { items, ...info } = row;
+        await tx.acquisitionBundle.upsert({
+          where: { key: row.key },
+          create: info,
+          update: info,
+        });
+
+        const itemKeys = items.map((i) => `${i.serviceId}::${i.umfangKey}`);
+        const existing = await tx.acquisitionBundleItem.findMany({
+          where: { bundle: row.key },
+          select: { id: true, serviceId: true, umfangKey: true },
+        });
+        const staleIds = existing
+          .filter((e) => !itemKeys.includes(`${e.serviceId}::${e.umfangKey}`))
+          .map((e) => e.id);
+        if (staleIds.length) {
+          await tx.acquisitionBundleItem.deleteMany({ where: { id: { in: staleIds } } });
+        }
+        for (const item of items) {
+          await tx.acquisitionBundleItem.upsert({
+            where: {
+              bundle_serviceId_umfangKey: {
+                bundle: row.key,
+                serviceId: item.serviceId,
+                umfangKey: item.umfangKey,
+              },
+            },
+            create: {
+              bundle: row.key,
+              serviceId: item.serviceId,
+              umfangKey: item.umfangKey,
+              quantity: item.quantity,
+            },
+            update: { quantity: item.quantity },
+          });
+        }
+      }
+    });
+
+    res.json(await loadBundles());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

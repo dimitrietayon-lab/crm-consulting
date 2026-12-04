@@ -549,10 +549,10 @@ export default function WorkflowBuilder() {
           </div>
 
           {/* Canvas: Stage-Spalten mit Schritt-Karten */}
-          <div className="bg-white rounded-xl border border-gray-200 p-3 overflow-x-auto">
-            <div className="flex gap-3 items-stretch min-w-full">
+          <div className="bg-white rounded-xl border border-gray-200 p-3">
+            <div className="flex gap-3 items-stretch">
               {draft.stages.map((stage) => (
-                <div key={stage.key} className="w-64 shrink-0 rounded-lg border border-gray-200 bg-gray-50/60 flex flex-col">
+                <div key={stage.key} className="flex-1 min-w-0 rounded-lg border border-gray-200 bg-gray-50/60 flex flex-col">
                   <div className="px-3 py-2 border-b border-gray-200">
                     <p className="text-xs font-semibold text-gray-800 truncate">{stage.label || stage.key}</p>
                     <p className="text-[10px] text-gray-400">{(stepsByStage.get(stage.key) || []).length} Schritte</p>

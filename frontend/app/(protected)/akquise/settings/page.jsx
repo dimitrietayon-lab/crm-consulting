@@ -22,7 +22,6 @@ const TABS = [
   { id: 'info',              label: 'Akquise-Info',      icon: Building2 },
   { id: 'branchen',          label: 'Branchen',          icon: Megaphone },
   { id: 'foerderung',        label: 'Förderungen',       icon: Landmark },
-  { id: 'outreach',          label: 'Outreach',          icon: Linkedin },
   { id: 'benachrichtigungen', label: 'Benachrichtigungen', icon: Bell },
   { id: 'campaigns',         label: 'Kampagnen',          icon: Layers },
   { id: 'steps',             label: 'Schritt-Bibliothek', icon: Library },
@@ -31,7 +30,7 @@ const TABS = [
 
 // Tabs, die das gemeinsame Einstellungs-Formular (mit Speicherleiste) nutzen.
 // Kampagnen, Schritt-Bibliothek und System verwalten ihre Daten selbst.
-const FORM_TABS = ['quoten', 'info', 'branchen', 'benachrichtigungen', 'foerderung', 'outreach']
+const FORM_TABS = ['quoten', 'info', 'branchen', 'benachrichtigungen', 'foerderung']
 
 function normalizeSegmentsText(raw) {
   if (!Array.isArray(raw)) return ''

@@ -19,7 +19,7 @@ export default function WorkflowsPage() {
   if (!authorized) return null
 
   return (
-    <div className="p-6 max-w-6xl mx-auto group-data-[collapsed=true]/sidebar:max-w-none">
+    <div className="p-6 w-full">
       <WorkflowBuilder />
     </div>
   )

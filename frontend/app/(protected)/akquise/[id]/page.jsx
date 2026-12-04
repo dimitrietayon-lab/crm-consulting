@@ -2,14 +2,13 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { ChevronLeft, Phone, Brain, FileText, Edit2, Plus, AlertTriangle, RotateCcw, UserCheck, ClipboardCheck, ShieldAlert, Building2, ArrowRight, Users, Mail, Linkedin, StickyNote, CheckSquare, Activity, Sparkles } from 'lucide-react'
+import { ChevronLeft, Phone, Brain, FileText, Edit2, Plus, AlertTriangle, RotateCcw, UserCheck, ClipboardCheck, ShieldAlert, Building2, ArrowRight, Users, Mail, Linkedin, StickyNote, CheckSquare, Activity } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '@/lib/api'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import ActivityLogModal from '@/components/acquisition/ActivityLogModal'
 import QualifyModal from '@/components/acquisition/QualifyModal'
 import StageStrip from '@/components/acquisition/StageStrip'
-import AiModal from '@/components/acquisition/AiModal'
 import { usePipelineFor } from '@/lib/usePipeline'
 import {
   isStatusSelectable as isStatusSelectableIn,
@@ -44,7 +43,6 @@ export default function SprintTargetDetailPage() {
   const [contacts, setContacts] = useState([])
   const [loading, setLoading] = useState(true)
   const [showLogModal, setShowLogModal] = useState(false)
-  const [aiKind, setAiKind] = useState(null)
   const [logDefaultType, setLogDefaultType] = useState(null)
   const [showQualify, setShowQualify] = useState(false)
   const [qualifyAdvance, setQualifyAdvance] = useState(null)
@@ -472,32 +470,6 @@ export default function SprintTargetDetailPage() {
 
         {/* Right: actions + activities */}
         <div className="space-y-4">
-          {/* KI-Assistent */}
-          <div className="bg-gradient-to-b from-indigo-50/60 to-white rounded-xl border border-indigo-100 p-4">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center shrink-0">
-                <Sparkles className="w-3.5 h-3.5" />
-              </span>
-              <h3 className="text-sm font-semibold text-gray-900">KI-Assistent</h3>
-              <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-indigo-600">Entwurf · prüfen</span>
-            </div>
-            <p className="text-xs text-gray-600 mb-3">Entwürfe und Analysen auf Basis der Zielkundendaten.</p>
-            <div className="grid grid-cols-1 gap-2">
-              <button onClick={() => setAiKind('research')} className="flex items-center gap-2 w-full px-3 py-2 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> Unternehmen recherchieren
-              </button>
-              <button onClick={() => setAiKind('email')} className="flex items-center gap-2 w-full px-3 py-2 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> E-Mail-Entwurf
-              </button>
-              <button onClick={() => setAiKind('summary')} className="flex items-center gap-2 w-full px-3 py-2 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> Aktivitäten zusammenfassen
-              </button>
-              <button onClick={() => setAiKind('nextsteps')} className="flex items-center gap-2 w-full px-3 py-2 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> Nächsten Schritt vorschlagen
-              </button>
-            </div>
-          </div>
-
           {/* Action buttons */}
           <div className="bg-white rounded-xl border border-gray-200 p-4">
             <h2 className="text-sm font-semibold text-gray-900 mb-3">Aktionen</h2>
@@ -646,14 +618,6 @@ export default function SprintTargetDetailPage() {
           setTarget((p) => ({ ...p, ...updated }))
           setActivities((prev) => [activity, ...prev])
         }}
-      />
-
-      <AiModal
-        open={!!aiKind}
-        kind={aiKind}
-        targetId={id}
-        companyName={target.companyName}
-        onClose={() => setAiKind(null)}
       />
 
       <ActivityLogModal

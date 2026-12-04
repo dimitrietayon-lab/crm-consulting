@@ -11,36 +11,31 @@ const CLS_INPUT = 'w-full border border-gray-300 rounded-md px-3 py-2 text-sm te
 const CLS_LABEL = 'block text-xs font-medium text-gray-500 mb-1'
 
 const EMPTY = {
-  name: '', description: '', pipelineId: '', serviceId: '', package: '',
+  name: '', description: '', pipelineId: '', package: '',
   startDate: '', endDate: '', active: true, isDefault: false,
 }
 
 const dateValue = (v) => (v ? String(v).split('T')[0] : '')
 
-// Kampagnen: jede Kampagne verknüpft einen Workflow (Pipeline) mit optional
-// Dienstleistung, Paket und Zeitraum. Zielkunden erben den Workflow der Kampagne.
 export default function CampaignsTab() {
   const [campaigns, setCampaigns] = useState([])
   const [workflows, setWorkflows] = useState([])
-  const [services, setServices] = useState([])
-  const [packages, setPackages] = useState([])
+  const [bundles,  setBundles]  = useState([])
   const [loading, setLoading] = useState(true)
-  const [editing, setEditing] = useState(null) // { id?, ...form }
+  const [editing, setEditing] = useState(null)
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [c, wf, svc, market] = await Promise.all([
+      const [c, wf, market] = await Promise.all([
         api.get('/acquisition-campaigns'),
         api.get('/acquisition-pipeline/list').catch(() => []),
-        api.get('/proposals/services').catch(() => []),
-        api.get('/acquisition-market').catch(() => ({ packages: [] })),
+        api.get('/acquisition-market').catch(() => ({ bundles: [] })),
       ])
       setCampaigns(Array.isArray(c) ? c : [])
       setWorkflows(Array.isArray(wf) ? wf : [])
-      setServices(Array.isArray(svc) ? svc : [])
-      setPackages(Array.isArray(market?.packages) ? market.packages : [])
+      setBundles(Array.isArray(market?.bundles) ? market.bundles : [])
     } catch {
       toast.error('Kampagnen konnten nicht geladen werden')
     } finally {
@@ -61,7 +56,6 @@ export default function CampaignsTab() {
       name: c.name || '',
       description: c.description || '',
       pipelineId: c.pipelineId || '',
-      serviceId: c.serviceId || '',
       package: c.package || '',
       startDate: dateValue(c.startDate),
       endDate: dateValue(c.endDate),
@@ -83,7 +77,6 @@ export default function CampaignsTab() {
         name: editing.name.trim(),
         description: editing.description.trim() || null,
         pipelineId: editing.pipelineId,
-        serviceId: editing.serviceId || null,
         package: editing.package || null,
         startDate: editing.startDate || null,
         endDate: editing.endDate || null,
@@ -139,7 +132,7 @@ export default function CampaignsTab() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">Kampagnen</h2>
-          <p className="text-sm text-gray-500">Workflow, Dienstleistung, Paket und Zeitraum je Akquise-Kampagne.</p>
+          <p className="text-sm text-gray-500">Workflow, Paket und Zeitraum je Akquise-Kampagne.</p>
         </div>
         <button
           type="button"
@@ -161,7 +154,6 @@ export default function CampaignsTab() {
               <tr className="bg-gray-50 text-left text-xs font-semibold text-gray-500 uppercase">
                 <th className="px-4 py-2.5">Kampagne</th>
                 <th className="px-4 py-2.5">Workflow</th>
-                <th className="px-4 py-2.5">Dienstleistung</th>
                 <th className="px-4 py-2.5">Paket</th>
                 <th className="px-4 py-2.5">Zeitraum</th>
                 <th className="px-4 py-2.5 text-right">Zielkunden</th>
@@ -186,14 +178,20 @@ export default function CampaignsTab() {
                     {c.description && <p className="text-[11px] text-gray-400 mt-0.5">{c.description}</p>}
                   </td>
                   <td className="px-4 py-2.5 text-gray-600">{c.pipeline?.name || '—'}</td>
-                  <td className="px-4 py-2.5 text-gray-600">{c.service?.name || '—'}</td>
-                  <td className="px-4 py-2.5 text-gray-600">{c.package || '—'}</td>
+                  <td className="px-4 py-2.5 text-gray-600">{bundles.find((b) => b.key === c.package)?.label || c.package || '—'}</td>
                   <td className="px-4 py-2.5 text-gray-600 whitespace-nowrap">
                     {c.startDate || c.endDate
                       ? `${c.startDate ? formatDate(c.startDate) : '…'} – ${c.endDate ? formatDate(c.endDate) : '…'}`
                       : '—'}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-gray-700 tabular-nums">{c.targetCount}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">
+                    <span className="text-gray-700">{c.targetCount}</span>
+                    {c.wonCount > 0 && (
+                      <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-green-50 text-green-700 border border-green-200">
+                        {c.wonCount} gew.
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center justify-end gap-1">
                       {!c.isDefault && (
@@ -245,17 +243,10 @@ export default function CampaignsTab() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={CLS_LABEL}>Dienstleistung</label>
-                  <select value={editing.serviceId} onChange={(e) => set('serviceId', e.target.value)} className={CLS_INPUT}>
-                    <option value="">— keine —</option>
-                    {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
-                <div>
                   <label className={CLS_LABEL}>Paket</label>
                   <select value={editing.package} onChange={(e) => set('package', e.target.value)} className={CLS_INPUT}>
                     <option value="">— keines —</option>
-                    {packages.map((p) => <option key={p.key} value={p.key}>{p.label || p.key}</option>)}
+                    {bundles.map((b) => <option key={b.key} value={b.key}>{b.label || b.key}</option>)}
                   </select>
                 </div>
                 <div>

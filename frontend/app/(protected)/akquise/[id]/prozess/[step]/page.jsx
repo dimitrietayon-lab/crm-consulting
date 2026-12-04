@@ -1,12 +1,8 @@
-'use client'
+import { redirect } from 'next/navigation'
 
-import { useParams } from 'next/navigation'
-import StepPage from '@/components/acquisition/StepPage'
-
-export default function AkquiseStepPage() {
-  const params = useParams()
+// Veraltete Einzel-Schritt-Seite: leitet auf den geführten Workflow um.
+export default function AkquiseStepPage({ params }) {
   const id = params?.id
-  const step = params?.step
-  if (!id || !step) return null
-  return <StepPage targetId={id} slug={step} />
+  if (!id) return null
+  redirect(`/akquise/${id}/prozess`)
 }

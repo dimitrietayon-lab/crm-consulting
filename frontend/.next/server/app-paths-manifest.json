@@ -1,7 +1,1 @@
-{
-  "/(protected)/akquise/bafa/page": "app/(protected)/akquise/bafa/page.js",
-  "/(protected)/akquise/page": "app/(protected)/akquise/page.js",
-  "/(protected)/contracts/[id]/page": "app/(protected)/contracts/[id]/page.js",
-  "/(protected)/akquise/import/page": "app/(protected)/akquise/import/page.js",
-  "/(protected)/page": "app/(protected)/page.js"
-}
+{}

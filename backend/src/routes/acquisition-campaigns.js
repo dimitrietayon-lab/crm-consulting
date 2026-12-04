@@ -5,8 +5,10 @@ const { PrismaClient } = require('@prisma/client');
 const { toText, toBool, toDate } = require('../lib/validate');
 const requireAdmin = require('../middleware/requireAdmin');
 const { slugifyStatus, loadCampaignIndex } = require('../lib/acquisitionPipeline');
+const { aggregateFlagSets } = require('../lib/acquisitionStatuses');
 
 const prisma = new PrismaClient();
+const agg = () => aggregateFlagSets();
 
 const INCLUDE = {
   pipeline: { select: { id: true, key: true, name: true } },
@@ -14,7 +16,7 @@ const INCLUDE = {
   _count: { select: { targets: true } },
 };
 
-function serialize(c) {
+function serialize(c, wonCount = 0) {
   return {
     id: c.id,
     key: c.key,
@@ -30,6 +32,7 @@ function serialize(c) {
     active: c.active,
     isDefault: c.isDefault,
     targetCount: c._count?.targets ?? 0,
+    wonCount,
   };
 }
 
@@ -55,11 +58,22 @@ async function ensurePipeline(pipelineId) {
 // GET /api/acquisition-campaigns
 router.get('/', async (req, res) => {
   try {
-    const rows = await prisma.acquisitionCampaign.findMany({
-      include: INCLUDE,
-      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
-    });
-    res.json(rows.map(serialize));
+    const wonStatuses = agg().wonStatuses || [];
+    const [rows, wonAgg] = await Promise.all([
+      prisma.acquisitionCampaign.findMany({
+        include: INCLUDE,
+        orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+      }),
+      wonStatuses.length
+        ? prisma.acquisitionTarget.groupBy({
+            by: ['campaignId'],
+            where: { campaignId: { not: null }, status: { in: wonStatuses } },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const wonMap = new Map(wonAgg.map((r) => [r.campaignId, r._count._all]));
+    res.json(rows.map((c) => serialize(c, wonMap.get(c.id) || 0)));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -68,12 +82,20 @@ router.get('/', async (req, res) => {
 // GET /api/acquisition-campaigns/:id
 router.get('/:id', async (req, res) => {
   try {
-    const row = await prisma.acquisitionCampaign.findUnique({
-      where: { id: req.params.id },
-      include: INCLUDE,
-    });
+    const wonStatuses = agg().wonStatuses || [];
+    const [row, wonCount] = await Promise.all([
+      prisma.acquisitionCampaign.findUnique({
+        where: { id: req.params.id },
+        include: INCLUDE,
+      }),
+      wonStatuses.length
+        ? prisma.acquisitionTarget.count({
+            where: { campaignId: req.params.id, status: { in: wonStatuses } },
+          })
+        : Promise.resolve(0),
+    ]);
     if (!row) return res.status(404).json({ error: 'Kampagne nicht gefunden' });
-    res.json(serialize(row));
+    res.json(serialize(row, wonCount));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -161,6 +183,42 @@ router.post('/:id/set-default', requireAdmin, async (req, res) => {
     });
     await loadCampaignIndex();
     res.json(serialize(campaign));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /api/acquisition-campaigns/:id/targets
+router.put('/:id/targets', requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const targetIds = Array.isArray(req.body?.targetIds)
+      ? req.body.targetIds.filter((v) => typeof v === 'string' && v)
+      : [];
+
+    const existing = await prisma.acquisitionCampaign.findUnique({ where: { id } });
+    if (!existing) return res.status(404).json({ error: 'Kampagne nicht gefunden' });
+
+    await prisma.$transaction(async (tx) => {
+      // Remove campaign from targets no longer selected
+      await tx.acquisitionTarget.updateMany({
+        where: {
+          campaignId: id,
+          ...(targetIds.length ? { id: { notIn: targetIds } } : {}),
+        },
+        data: { campaignId: null },
+      });
+      // Assign selected targets (may move them from another campaign)
+      if (targetIds.length) {
+        await tx.acquisitionTarget.updateMany({
+          where: { id: { in: targetIds } },
+          data: { campaignId: id },
+        });
+      }
+    });
+
+    await loadCampaignIndex();
+    res.json({ updated: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

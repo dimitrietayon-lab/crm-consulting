@@ -36,9 +36,10 @@ const upload = multer({
 const ALLOWED_FIELDS = [
   'companyName', 'location', 'street', 'postalCode', 'bundesland', 'segment', 'priority',
   'numberOfEmployees', 'sizeCheckedAt', 'status', 'contactSource', 'ponturoRelationship',
-  'contactName', 'contactTitle', 'contactLinkedIn', 'callAttempts', 'callTrigger',
+  'contactName', 'contactTitle', 'contactLinkedIn', 'callAttempts', 'callTrigger', 'serviceId',
   'emailAllowed', 'handoverDate', 'firstMeetingDate', 'offerValue',
   'offerDate', 'bafaDate', 'bafaStatus', 'result', 'lossReason', 'notes', 'stepChecks',
+  'workflowData',
   'contactEmail', 'revenue', 'website', 'wzCode', 'emailConsentAt', 'emailConsentSource',
   'emailConsentRevokedAt', 'callConsentAt', 'callConsentSource', 'privacyNoticeAt',
   'privacyNoticeSource', 'selfTestScore', 'selfTestDate', 'selfTestLink',
@@ -1511,6 +1512,10 @@ router.put('/:id', async (req, res) => {
     if (data.stepChecks !== undefined && data.stepChecks !== null
         && (typeof data.stepChecks !== 'object' || Array.isArray(data.stepChecks))) {
       return res.status(400).json({ error: 'stepChecks muss ein Objekt sein' });
+    }
+    if (data.workflowData !== undefined && data.workflowData !== null
+        && (typeof data.workflowData !== 'object' || Array.isArray(data.workflowData))) {
+      return res.status(400).json({ error: 'workflowData muss ein Objekt sein' });
     }
 
     // Sperrliste: Block-Status sperrt automatisch, jeder andere Status entsperrt wieder

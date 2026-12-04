@@ -2,17 +2,34 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft, Download, TrendingUp, Users, FileText, CheckCircle2, Target, Brain, RotateCcw, Sparkles } from 'lucide-react'
+import { ChevronLeft, Download, TrendingUp, Users, FileText, CheckCircle2, Target, Clock, RotateCcw, Sparkles, BarChart2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { api } from '@/lib/api'
 import { formatCurrency } from '@/lib/utils'
 import { exportCsv, csvFilename } from '@/lib/csv'
 import { usePipeline } from '@/lib/usePipeline'
 import { flagStatuses, styleForStep } from '@/lib/pipelineLogic'
-import { primeSprintSettings } from '@/lib/acquisitionSettings'
 import AiModal from '@/components/acquisition/AiModal'
 
 const ACTIVITY_LABELS = { Call: 'Anrufe', Meeting: 'Meetings', Email: 'E-Mails', LinkedIn: 'LinkedIn', Note: 'Notizen', Task: 'Aufgaben' }
+
+const DEAL_STAGE_LABELS = {
+  Prospect: 'Interessent',
+  Qualified: 'Qualifiziert',
+  Proposal: 'Angebot',
+  Negotiation: 'Verhandlung',
+  'Closed Won': 'Gewonnen',
+  'Closed Lost': 'Verloren',
+}
+
+const DEAL_STAGE_COLORS = {
+  Prospect: 'bg-gray-400',
+  Qualified: 'bg-blue-400',
+  Proposal: 'bg-indigo-400',
+  Negotiation: 'bg-amber-400',
+  'Closed Won': 'bg-emerald-500',
+  'Closed Lost': 'bg-red-400',
+}
 
 const CSV_COLUMNS = [
   { key: 'companyName', label: 'Unternehmen' },
@@ -26,7 +43,7 @@ const CSV_COLUMNS = [
   { key: 'contactSource', label: 'Kanal' },
 ]
 
-export default function SprintReportingPage() {
+export default function AkquiseReportingPage() {
   const router = useRouter()
   const [campaigns, setCampaigns] = useState([])
   const [campaignFilter, setCampaignFilter] = useState('')
@@ -34,19 +51,21 @@ export default function SprintReportingPage() {
   const pipeline = usePipeline(selectedCampaign?.pipelineId)
   const statusRows = pipeline.steps.map((s) => ({ status: s.status, label: s.label, color: styleForStep(s).dot }))
   const [stats, setStats] = useState(null)
+  const [deals, setDeals] = useState(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [revenueTarget, setRevenueTarget] = useState(500000)
-  const [campaign, setCampaign] = useState({ name: '', start: '', end: '' })
-  const [periodReady, setPeriodReady] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
 
   useEffect(() => {
     api.get('/acquisition-campaigns')
       .then((list) => setCampaigns(Array.isArray(list) ? list : []))
+      .catch(() => {})
+    api.get('/deals/pipeline/summary')
+      .then(setDeals)
       .catch(() => {})
   }, [])
 
@@ -54,8 +73,6 @@ export default function SprintReportingPage() {
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      // Immer senden: leerer Wert = bewusst kein Zeitraum (Gesamter Zeitraum).
-      // Fehlt der Parameter, würde das Backend den Kampagnen-Zeitraum einsetzen.
       params.set('from', from || '')
       params.set('to', to || '')
       if (revenueTarget) params.set('revenueTarget', String(revenueTarget))
@@ -70,31 +87,13 @@ export default function SprintReportingPage() {
     }
   }, [from, to, revenueTarget, campaignFilter])
 
-  useEffect(() => {
-    if (periodReady) fetchStats()
-  }, [fetchStats, periodReady])
-
-  // Akquise-Info: Kampagnenname + Laufzeit als Standard-Zeitraum übernehmen.
-  // Erst die Server-Einstellungen laden, damit der Zeitraum beim ersten Abruf stimmt.
-  useEffect(() => {
-    let cancelled = false
-    primeSprintSettings().then((s) => {
-      if (cancelled) return
-      const start = s.sprintStart ? String(s.sprintStart).slice(0, 10) : ''
-      const end = s.sprintEnd ? String(s.sprintEnd).slice(0, 10) : ''
-      setCampaign({ name: s.sprintName || '', start, end })
-      setFrom((cur) => cur || start)
-      setTo((cur) => cur || end)
-      setPeriodReady(true)
-    })
-    return () => { cancelled = true }
-  }, [])
+  useEffect(() => { fetchStats() }, [fetchStats])
 
   async function handleExport() {
     setExporting(true)
     try {
       const targets = await api.get('/acquisition')
-      exportCsv(csvFilename('sprint-reporting'), CSV_COLUMNS, Array.isArray(targets) ? targets : [])
+      exportCsv(csvFilename('akquise-reporting'), CSV_COLUMNS, Array.isArray(targets) ? targets : [])
       toast.success('Export erstellt')
     } catch {
       toast.error('Export fehlgeschlagen')
@@ -120,104 +119,80 @@ export default function SprintReportingPage() {
     }
   }
 
-  function resetPeriod() {
-    setFrom(campaign.start)
-    setTo(campaign.end)
-  }
-
   const byStatus = stats?.byStatus || {}
   const total = stats?.total || 0
-  const periodIsDefault = from === campaign.start && to === campaign.end
-  const campaignName = selectedCampaign?.name || campaign.name || stats?.campaign?.name || ''
+  const hasFilter = from || to
+  const campaignName = selectedCampaign?.name || stats?.campaign?.name || ''
+
+  // Deals pipeline data
+  const dealStages = deals ? Object.entries(deals.dealsByStage || {}) : []
+  const totalDeals = dealStages.reduce((sum, [, v]) => sum + v.count, 0)
 
   return (
     <div className="space-y-4">
 
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button onClick={() => router.push('/akquise')} className="flex items-center gap-1 text-gray-500 hover:text-gray-800 text-sm">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button onClick={() => router.push('/akquise')} className="flex items-center gap-1 text-gray-500 hover:text-gray-800 text-sm shrink-0">
             <ChevronLeft className="w-4 h-4" /> Zurück
           </button>
-          <div className="h-5 w-px bg-gray-200" />
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="h-5 w-px bg-gray-200 shrink-0" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-2xl font-bold text-gray-900">Reporting</h1>
               {campaignName && (
                 <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">{campaignName}</span>
               )}
             </div>
-            <p className="text-sm text-gray-500">KPIs je Phase, Funnel und Aktivitäten</p>
+            <p className="text-sm text-gray-500">Akquise, Pipeline und CRM-Aktivitäten</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handlePdf}
-            disabled={pdfBusy}
-            className="flex items-center gap-2 px-4 py-2 bg-white text-gray-700 text-sm font-medium rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
-          >
-            <FileText className="w-4 h-4" /> {pdfBusy ? 'PDF...' : 'PDF-Export'}
+        <div className="flex items-center gap-2 shrink-0">
+          <button onClick={handlePdf} disabled={pdfBusy} className="flex items-center gap-2 px-3 py-2 bg-white text-gray-700 text-sm font-medium rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50">
+            <FileText className="w-4 h-4" /> <span className="hidden sm:inline">{pdfBusy ? 'PDF...' : 'PDF-Export'}</span>
           </button>
-          <button
-            onClick={handleExport}
-            disabled={exporting}
-            className="flex items-center gap-2 px-4 py-2 bg-white text-gray-700 text-sm font-medium rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50"
-          >
-            <Download className="w-4 h-4" /> CSV-Export
+          <button onClick={handleExport} disabled={exporting} className="flex items-center gap-2 px-3 py-2 bg-white text-gray-700 text-sm font-medium rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-50">
+            <Download className="w-4 h-4" /> <span className="hidden sm:inline">CSV-Export</span>
           </button>
         </div>
       </div>
 
-      {/* Zeitraum + Umsatzziel */}
-      <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5 flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-gray-500">Zeitraum</span>
-        <input
-          type="date"
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-          className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm text-gray-700"
-        />
-        <span className="text-xs text-gray-400">bis</span>
-        <input
-          type="date"
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-          className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm text-gray-700"
-        />
-        <span className="w-px h-5 bg-gray-200 mx-1" />
-        <span className="text-xs font-medium text-gray-500">Umsatzziel (€)</span>
-        <input
-          type="number"
-          min="0"
-          value={revenueTarget}
-          onChange={(e) => setRevenueTarget(Number(e.target.value) || 0)}
-          className="w-32 border border-gray-300 rounded-md px-2.5 py-1.5 text-sm text-gray-700"
-        />
+      {/* Filter Bar */}
+      <div className="bg-white rounded-xl border border-gray-200 px-3 py-2.5 flex flex-wrap items-center gap-x-2 gap-y-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs font-medium text-gray-500">Zeitraum</span>
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-700 w-36" />
+          <span className="text-xs text-gray-400">bis</span>
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-700 w-36" />
+        </div>
+        <span className="hidden sm:block w-px h-5 bg-gray-200" />
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-gray-500">Umsatzziel (€)</span>
+          <input type="number" min="0" value={revenueTarget} onChange={(e) => setRevenueTarget(Number(e.target.value) || 0)} className="w-28 border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-700" />
+        </div>
         {campaigns.length > 0 && (
-          <>
-            <span className="w-px h-5 bg-gray-200 mx-1" />
+          <div className="flex items-center gap-2">
+            <span className="hidden sm:block w-px h-5 bg-gray-200" />
             <span className="text-xs font-medium text-gray-500">Kampagne</span>
-            <select
-              value={campaignFilter}
-              onChange={(e) => setCampaignFilter(e.target.value)}
-              className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm text-gray-700"
-            >
+            <select value={campaignFilter} onChange={(e) => setCampaignFilter(e.target.value)} className="border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-700 max-w-[180px]">
               <option value="">Alle Kampagnen</option>
               {campaigns.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}{c.isDefault ? ' (Standard)' : ''}</option>
               ))}
             </select>
-          </>
+          </div>
         )}
-        {!periodIsDefault && (
-          <button onClick={resetPeriod} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800">
-            <RotateCcw className="w-3.5 h-3.5" /> Zurücksetzen
-          </button>
-        )}
-        <span className="ml-auto text-xs text-gray-400">
-          {periodIsDefault && (campaign.start || campaign.end)
-            ? 'Kampagnen-Zeitraum'
-            : (from || to ? 'Gefilterter Zeitraum' : 'Gesamter Zeitraum')}
-        </span>
+        <div className="flex items-center gap-2 ml-auto">
+          {hasFilter && (
+            <button onClick={() => { setFrom(''); setTo('') }} className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800">
+              <RotateCcw className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Zurücksetzen</span>
+            </button>
+          )}
+          <span className="text-xs text-gray-400">
+            {hasFilter ? 'Gefiltert' : 'Gesamt'}
+          </span>
+        </div>
       </div>
 
       {loading || !stats ? (
@@ -227,7 +202,7 @@ export default function SprintReportingPage() {
       ) : (
         <>
           {/* KPIs */}
-          <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
             {[
               { label: 'Zielkunden', value: stats.total, icon: Users, color: 'text-gray-700', bg: 'bg-gray-50' },
               { label: 'Im Gespräch', value: flagStatuses(pipeline, 'inTalk').reduce((sum, s) => sum + (byStatus[s] || 0), 0), icon: TrendingUp, color: 'text-yellow-700', bg: 'bg-yellow-50' },
@@ -235,8 +210,8 @@ export default function SprintReportingPage() {
               { label: 'Gewonnen', value: flagStatuses(pipeline, 'won').reduce((sum, s) => sum + (byStatus[s] || 0), 0), icon: CheckCircle2, color: 'text-green-700', bg: 'bg-green-50' },
               { label: 'Win-Rate', value: `${stats.winRate}%`, icon: TrendingUp, color: 'text-blue-700', bg: 'bg-blue-50' },
               { label: 'Umsatz', value: formatCurrency(stats.wonValue), icon: CheckCircle2, color: 'text-emerald-700', bg: 'bg-emerald-50' },
-              { label: 'Assessments', value: `${stats.assessments.coverage}%`, icon: Brain, color: 'text-indigo-700', bg: 'bg-indigo-50' },
               { label: 'Umsatzziel', value: `${stats.revenue.percent}%`, icon: Target, color: 'text-teal-700', bg: 'bg-teal-50' },
+              { label: 'Ø Wartezeit', value: stats.offers.avgPendingDays > 0 ? `${stats.offers.avgPendingDays} Tage` : '—', icon: Clock, color: 'text-orange-700', bg: 'bg-orange-50' },
             ].map(({ label, value, icon: Icon, color, bg }) => (
               <div key={label} className="bg-white rounded-lg border border-gray-200 p-3 flex items-center gap-2">
                 <div className={`flex items-center justify-center w-8 h-8 rounded-lg ${bg} shrink-0`}>
@@ -261,27 +236,24 @@ export default function SprintReportingPage() {
                 <p className="text-xs text-gray-600">Automatisch aus den aktuellen Daten abgeleitet.</p>
               </div>
               <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-indigo-600">Vorschlag · prüfen</span>
-              <button
-                type="button"
-                onClick={() => setAiOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
-              >
+              <button type="button" onClick={() => setAiOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
                 <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> Öffnen
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
             {/* Funnel */}
             <div className="bg-white rounded-xl border border-gray-200 p-5">
-              <h2 className="text-sm font-semibold text-gray-900 mb-4">Funnel</h2>
+              <h2 className="text-sm font-semibold text-gray-900 mb-4">Akquise-Funnel</h2>
               <div className="space-y-2.5">
                 {statusRows.map(({ status, label, color }) => {
                   const count = byStatus[status] || 0
                   const pct = total > 0 ? Math.round((count / total) * 100) : 0
                   return (
                     <div key={status} className="flex items-center gap-3">
-                      <span className="w-40 text-xs text-gray-600">{label}</span>
+                      <span className="w-28 sm:w-40 text-xs text-gray-600 truncate shrink-0">{label}</span>
                       <div className="flex-1 h-2.5 bg-gray-100 rounded-full overflow-hidden">
                         <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
                       </div>
@@ -303,7 +275,7 @@ export default function SprintReportingPage() {
               </div>
             </div>
 
-            {/* Segmente */}
+            {/* Branche */}
             <div className="bg-white rounded-xl border border-gray-200 p-5">
               <h2 className="text-sm font-semibold text-gray-900 mb-4">Zielkunden nach Branche</h2>
               {stats.segmentList.length === 0 ? (
@@ -314,7 +286,7 @@ export default function SprintReportingPage() {
                     const pct = total > 0 ? Math.round((count / total) * 100) : 0
                     return (
                       <div key={segment} className="flex items-center gap-3">
-                        <span className="w-52 text-xs text-gray-600 truncate" title={segment}>{segment}</span>
+                        <span className="w-32 sm:w-52 text-xs text-gray-600 truncate shrink-0" title={segment}>{segment}</span>
                         <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
                           <div className="h-full rounded-full bg-blue-400" style={{ width: `${pct}%` }} />
                         </div>
@@ -329,7 +301,7 @@ export default function SprintReportingPage() {
             {/* Aktivitäten */}
             <div className="bg-white rounded-xl border border-gray-200 p-5">
               <h2 className="text-sm font-semibold text-gray-900 mb-4">Aktivitäten</h2>
-              <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="grid grid-cols-3 gap-2 mb-4">
                 <div className="rounded-lg bg-gray-50 p-3">
                   <p className="text-xl font-bold text-gray-900">{stats.activities.total}</p>
                   <p className="text-xs text-gray-500">gesamt</p>
@@ -353,7 +325,7 @@ export default function SprintReportingPage() {
               </div>
             </div>
 
-            {/* Marktdaten */}
+            {/* Bundesland */}
             <div className="bg-white rounded-xl border border-gray-200 p-5">
               <h2 className="text-sm font-semibold text-gray-900 mb-4">Zielkunden nach Bundesland</h2>
               {stats.bundeslandList.length === 0 ? (
@@ -386,7 +358,8 @@ export default function SprintReportingPage() {
                 <div className="h-full rounded-full bg-emerald-500" style={{ width: `${stats.revenue.percent}%` }} />
               </div>
               <p className="mt-2 text-xs text-gray-500">
-                {stats.revenue.percent}% des Ziels erreicht · {stats.assessments.targets} von {stats.total} Zielkunden mit Assessment ({stats.assessments.coverage}%)
+                {stats.revenue.percent}% des Ziels erreicht
+                {stats.offers.avgPendingDays > 0 && ` · Ø ${stats.offers.avgPendingDays} Tage Angebots-Wartezeit`}
               </p>
             </div>
 
@@ -394,7 +367,7 @@ export default function SprintReportingPage() {
             <div className="bg-white rounded-xl border border-gray-200 p-5">
               <h2 className="text-sm font-semibold text-gray-900 mb-4">Verlustgründe</h2>
               {stats.lossReasonList.length === 0 ? (
-                <p className="text-sm text-gray-400">Keine verlorenen Zielkunden im Zeitraum.</p>
+                <p className="text-sm text-gray-400">Keine verlorenen Kunden im Zeitraum.</p>
               ) : (
                 <div className="space-y-2">
                   {stats.lossReasonList.map(({ reason, count }) => (
@@ -459,7 +432,36 @@ export default function SprintReportingPage() {
                 </div>
               )}
             </div>
+
           </div>
+
+          {/* CRM-Deals-Pipeline */}
+          {deals && totalDeals > 0 && (
+            <div className="bg-white rounded-xl border border-gray-200 p-5">
+              <div className="flex items-center gap-2 mb-4">
+                <BarChart2 className="w-4 h-4 text-gray-500" />
+                <h2 className="text-sm font-semibold text-gray-900">CRM-Deals-Pipeline</h2>
+                <span className="ml-auto text-xs text-gray-400">
+                  {totalDeals} Deals · {formatCurrency(deals.totalValue)} gesamt · {formatCurrency(deals.weightedValue)} gewichtet
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                {dealStages
+                  .sort(([a], [b]) => {
+                    const order = ['Prospect', 'Qualified', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost']
+                    return order.indexOf(a) - order.indexOf(b)
+                  })
+                  .map(([stage, data]) => (
+                    <div key={stage} className="rounded-lg bg-gray-50 p-3">
+                      <div className={`w-2 h-2 rounded-full mb-2 ${DEAL_STAGE_COLORS[stage] || 'bg-gray-400'}`} />
+                      <p className="text-xs text-gray-500 mb-1">{DEAL_STAGE_LABELS[stage] || stage}</p>
+                      <p className="text-lg font-bold text-gray-900">{data.count}</p>
+                      <p className="text-xs text-gray-500">{formatCurrency(data.totalValue)}</p>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
         </>
       )}
 

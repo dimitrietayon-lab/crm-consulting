@@ -119,7 +119,6 @@ const MODULES = [
       { key: 'acquisition_outreach',   name: 'Outreach',        route: '/akquise/outreach',   order: 7 },
       { key: 'acquisition_reporting',  name: 'Reporting',       route: '/akquise/reporting',  order: 9 },
       { key: 'acquisition_market',     name: 'Marktauswahl',    route: '/akquise/market',     order: 10 },
-      { key: 'acquisition_capacity',   name: 'Planung',         route: '/akquise/capacity',   order: 11 },
       { key: 'acquisition_bafa',       name: 'BAFA',            route: '/akquise/bafa',       order: 12 },
       { key: 'acquisition_contacts',   name: 'Kontakte',        route: '/akquise/contacts',   order: 13 },
       { key: 'acquisition_settings',   name: 'Einstellungen',   route: '/akquise/settings',   order: 14 },

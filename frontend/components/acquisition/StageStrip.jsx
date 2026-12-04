@@ -7,6 +7,7 @@ import { usePipelineFor } from '@/lib/usePipeline'
 import {
   isStatusSelectable, nextUnlockedStatus, processProgress, statusLabel, stepByStatus,
 } from '@/lib/pipelineLogic'
+import { isCreationStep } from '@/lib/acquisitionWorkflow'
 
 // Stufen-Leiste + Schritte-Abbildung direkt auf der Zielkunden-Seite.
 // Oben je Stufe ein Reiter (erledigt / aktuell / offen), darunter die Schritte
@@ -27,10 +28,12 @@ export default function StageStrip({ target }) {
   const active = tab || progress.stage?.key || pipeline.stages[0]?.key
   const activeStageIndex = pipeline.stages.findIndex((s) => s.key === active)
 
-  const stepUrl = (step) => `/akquise/${target.id}/prozess/${step.slug}`
+  // Alle Schritte öffnen den geführten Workflow (keine Einzel-Schritt-Seiten mehr).
+  const stepUrl = () => `/akquise/${target.id}/prozess`
 
   function stageMeta(stageKey) {
-    const steps = pipeline.stepsByStage.get(stageKey) || []
+    // „Zielkunde anlegen" wird nicht mehr als Schritt angezeigt.
+    const steps = (pipeline.stepsByStage.get(stageKey) || []).filter((s) => !isCreationStep(s))
     const curOrder = currentStep ? currentStep.order : -1
     return {
       steps,
@@ -158,7 +161,7 @@ export default function StageStrip({ target }) {
               <p className="text-[11px] text-gray-500">Stufe {activeStageIndex + 1} von {pipeline.stages.length}</p>
             </div>
 
-            {(pipeline.stepsByStage.get(active) || []).map((step, i) => {
+            {(pipeline.stepsByStage.get(active) || []).filter((s) => !isCreationStep(s)).map((step, i) => {
               const isCurrent = step.status === current
               const done = currentStep ? step.order < currentStep.order : false
               const unlocked = isStatusSelectable(current, step.status, pipeline)

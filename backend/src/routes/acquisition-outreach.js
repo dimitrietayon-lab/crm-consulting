@@ -14,6 +14,7 @@ const TEMPLATE_FIELDS = {
   body: { type: 'string', nullable: false, maxLength: 20000, label: 'Text' },
   notes: { type: 'string', maxLength: 2000, label: 'Notiz' },
   active: { type: 'boolean', label: 'Aktiv' },
+  isDraft: { type: 'boolean', label: 'Entwurf' },
 };
 
 const TEMPLATE_CREATE_SCHEMA = {
@@ -22,16 +23,19 @@ const TEMPLATE_CREATE_SCHEMA = {
   body: { ...TEMPLATE_FIELDS.body, required: true },
   channel: { ...TEMPLATE_FIELDS.channel, default: 'E-Mail' },
   active: { ...TEMPLATE_FIELDS.active, default: true },
+  isDraft: { ...TEMPLATE_FIELDS.isDraft, default: false },
 };
 
 // GET /api/acquisition-outreach/templates
 router.get('/templates', async (req, res) => {
   try {
-    const { q, channel, active, limit } = req.query;
+    const { q, channel, active, draft, limit } = req.query;
     const where = {};
     if (channel) where.channel = channel;
     if (active === 'true') where.active = true;
     if (active === 'false') where.active = false;
+    if (draft === 'true') where.isDraft = true;
+    if (draft === 'false') where.isDraft = false;
     if (q) {
       where.OR = [
         { name: { contains: q, mode: 'insensitive' } },
@@ -65,6 +69,7 @@ router.post('/templates', async (req, res) => {
         body: value.body,
         notes: value.notes ?? null,
         active: value.active !== false,
+        isDraft: value.isDraft === true,
       },
     });
     res.status(201).json(template);

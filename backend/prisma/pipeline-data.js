@@ -75,7 +75,7 @@ const STEP_GUIDE = {
   },
   'Angebot in Vorbereitung': {
     guide: ['Antworten auswerten', 'Use Cases ableiten', 'Paket, Leistungen und Preis zusammenstellen'],
-    exit: [{ k: 'value', t: 'Angebotswert gesetzt', auto: 'num:offerValue' }, { k: 'usecases', t: 'Use Cases ausgewählt' }],
+    exit: [{ k: 'value', t: 'Angebotswert gesetzt', auto: 'num:offerValue' }, { k: 'service', t: 'Dienstleistung ausgewählt', auto: 'field:serviceId' }, { k: 'usecases', t: 'Use Cases ausgewählt' }],
   },
   'Angebot versendet': {
     guide: ['Angebot finalisieren', 'An Kunden senden', 'Nachfass-Termin setzen'],
@@ -113,7 +113,12 @@ const STEPS = [
     title: 'Unternehmen recherchieren', description: 'Branche, Größe, KI-Initiativen und passende Entscheider recherchieren und erfassen.', requiredFields: [], isEarly: true },
 
   { id: 'acq-step-vernetzt', stage: 'lead', status: 'vernetzt', slug: 'vernetzt', label: 'vernetzt', shortLabel: 'vernetzt', order: 3, activityType: 'Note',
-    title: 'Entscheider vernetzen', description: 'Ansprechpartner identifizieren und über LinkedIn oder das Netzwerk verbinden.', requiredFields: [], isEarly: true },
+    title: 'Entscheider vernetzen', description: 'Ansprechpartner identifizieren und über LinkedIn oder das Netzwerk verbinden.',
+    requiredFields: [
+      { payload: 'contactName', label: 'Ansprechpartner', type: 'text', required: true },
+      { payload: 'contactLinkedIn', label: 'LinkedIn-Profil (Link)', type: 'text' },
+      { payload: 'contactEmail', label: 'E-Mail', type: 'text' },
+    ], isEarly: true },
 
   { id: 'acq-step-kontaktiert', stage: 'lead', status: 'kontaktiert', slug: 'kontaktiert', label: 'kontaktiert', shortLabel: 'kontaktiert', order: 4, activityType: 'Call',
     title: 'Erstkontakt herstellen', description: 'Telefonisch oder per E-Mail kontaktieren – Anlass und Rechtsgrundlage nach § 7 UWG prüfen.', requiredFields: [], isEarly: true },
@@ -142,7 +147,7 @@ const STEPS = [
 
   { id: 'acq-step-angebot-in-vorbereitung', stage: 'angebot', status: 'Angebot in Vorbereitung', slug: 'angebot-in-vorbereitung', label: 'Angebot in Vorbereitung', shortLabel: 'Angebot in Vorbereitung', order: 11, activityType: 'Note',
     title: 'Angebot vorbereiten', description: 'Antworten auswerten, Use Cases ableiten und Paket, Leistungen und Preis zusammenstellen.',
-    requiredFields: [{ payload: 'offerValue', label: 'Erwarteter Angebotswert (€)', type: 'number' }], isOffer: true },
+    requiredFields: [{ payload: 'serviceId', label: 'Dienstleistung', type: 'service', required: true }, { payload: 'offerValue', label: 'Erwarteter Angebotswert (€)', type: 'number' }], isOffer: true },
 
   { id: 'acq-step-angebot-versendet', stage: 'angebot', status: 'Angebot versendet', slug: 'angebot-versendet', label: 'Angebot versendet', shortLabel: 'Angebot versendet', order: 12, activityType: 'Email',
     title: 'Angebot versenden', description: 'Angebot finalisieren und an den Kunden senden.',

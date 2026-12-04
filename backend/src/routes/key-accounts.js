@@ -2,6 +2,7 @@ const express = require('express')
 const router = express.Router()
 const { PrismaClient } = require('@prisma/client')
 const prisma = new PrismaClient()
+const { callActiveLlm } = require('../lib/llm')
 
 function computeHealthScore(account) {
   let score = 0
@@ -83,6 +84,178 @@ router.get('/', async (req, res) => {
     res.json(result)
   } catch (err) {
     console.error(err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// GET /api/key-accounts/:id/churn-risk
+router.get('/:id/churn-risk', async (req, res) => {
+  const { id } = req.params
+  try {
+    const account = await prisma.account.findUnique({
+      where: { id },
+      select: {
+        companyName: true,
+        activities:  { orderBy: { date: 'desc' }, take: 10, select: { date: true, type: true } },
+        deals:       { select: { stage: true, value: true } },
+        projects:    { select: { status: true } },
+        npsScores:   { orderBy: { date: 'asc' }, select: { score: true, date: true } },
+      },
+    })
+    if (!account) return res.status(404).json({ error: 'Not found' })
+
+    const now = new Date()
+    const factors = []
+    let riskScore = 0
+
+    // Letzter Kontakt
+    const lastActivity = account.activities[0]?.date
+    const daysSince = lastActivity
+      ? Math.floor((now - new Date(lastActivity)) / 86400000)
+      : 999
+    if (daysSince > 90) {
+      riskScore += 35
+      factors.push(`Kein Kontakt seit ${daysSince} Tagen`)
+    } else if (daysSince > 45) {
+      riskScore += 15
+      factors.push(`Wenig Kontakt (${daysSince} Tage)`)
+    }
+
+    // NPS
+    const nps = account.npsScores
+    const latestNps = nps.length > 0 ? nps[nps.length - 1].score : null
+    if (latestNps === null) {
+      riskScore += 10
+      factors.push('Kein NPS erfasst')
+    } else if (latestNps < 6) {
+      riskScore += 30
+      factors.push(`Niedriger NPS: ${latestNps}/10`)
+    } else if (latestNps < 8) {
+      riskScore += 10
+      factors.push(`Mittlerer NPS: ${latestNps}/10`)
+    }
+    if (nps.length >= 2) {
+      const trend = latestNps - nps[nps.length - 2].score
+      if (trend <= -2) {
+        riskScore += 20
+        factors.push(`NPS fiel um ${Math.abs(trend)} Punkte`)
+      }
+    }
+
+    // Keine offenen Deals
+    const activeDeals = account.deals.filter((d) => !['Won', 'Lost'].includes(d.stage))
+    if (activeDeals.length === 0) {
+      riskScore += 15
+      factors.push('Keine offenen Deals')
+    }
+
+    // Keine aktiven Projekte
+    const activeProjects = account.projects.filter((p) => p.status === 'Active')
+    if (activeProjects.length === 0) {
+      riskScore += 10
+      factors.push('Keine aktiven Projekte')
+    }
+
+    riskScore = Math.min(riskScore, 100)
+    const level = riskScore >= 60 ? 'high' : riskScore >= 30 ? 'medium' : 'low'
+
+    // LLM-Einschätzung (optional)
+    let summary = null
+    try {
+      const prompt = `Du bist CRM-Analyst. Bewerte das Churn-Risiko für diesen Key Account in 1-2 direkten deutschen Sätzen.
+
+Account: ${account.companyName}
+Risikostufe: ${level === 'high' ? 'Hoch' : level === 'medium' ? 'Mittel' : 'Niedrig'} (${riskScore}/100)
+Risikofaktoren: ${factors.length > 0 ? factors.join(', ') : 'Keine'}
+
+Schreibe handlungsorientiert, keine Floskeln, maximal 2 Sätze.`
+      summary = await callActiveLlm(prompt, { maxTokens: 120 })
+    } catch { /* LLM optional */ }
+
+    res.json({ level, score: riskScore, factors, summary })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// POST /api/key-accounts/:id/briefing
+router.post('/:id/briefing', async (req, res) => {
+  const { id } = req.params
+  try {
+    const [account, plan, npsScores] = await Promise.all([
+      prisma.account.findUnique({
+        where: { id },
+        include: {
+          activities: { orderBy: { date: 'desc' }, take: 5, select: { date: true, type: true, summary: true } },
+          deals:      { select: { title: true, stage: true, value: true } },
+          projects:   { select: { name: true, status: true, endDate: true } },
+          contacts:   { include: { contact: { select: { name: true, title: true } } }, take: 8 },
+        },
+      }),
+      prisma.accountPlan.findUnique({
+        where: { accountId: id },
+        include: { actions: { where: { done: false }, select: { description: true, dueDate: true } } },
+      }),
+      prisma.npsScore.findMany({ where: { accountId: id }, orderBy: { date: 'desc' }, take: 3 }),
+    ])
+
+    if (!account) return res.status(404).json({ error: 'Not found' })
+
+    const healthScore = computeHealthScore({ ...account, npsScores })
+    const activeDeals    = account.deals.filter((d) => !['Won', 'Lost'].includes(d.stage))
+    const activeProjects = account.projects.filter((p) => p.status === 'Active')
+    const latestNps      = npsScores[0]
+    const npsLabel       = latestNps
+      ? `${latestNps.score}/10 (${new Date(latestNps.date).toLocaleDateString('de-DE')})`
+      : 'Nicht erfasst'
+
+    const lines = (arr, fn) => arr.length > 0 ? arr.map(fn).join('\n') : 'Keine'
+
+    const prompt = `Du bist ein erfahrener Berater. Erstelle ein kurzes Meeting-Briefing auf Deutsch für ein internes Team vor einem Kundentermin.
+
+**Account:** ${account.companyName} (${account.institutionType || 'k.A.'})
+**Health Score:** ${healthScore}/100
+**Letzter NPS:** ${npsLabel}
+
+**Aktive Deals:**
+${lines(activeDeals, (d) => `- ${d.title}: ${d.stage}${d.value ? ` · ${(d.value / 1000).toFixed(0)}k€` : ''}`)}
+
+**Aktive Projekte:**
+${lines(activeProjects, (p) => `- ${p.name}${p.endDate ? ` (bis ${new Date(p.endDate).toLocaleDateString('de-DE')})` : ''}`)}
+
+**Wichtige Kontakte:**
+${lines(account.contacts.slice(0, 5), (c) => `- ${(c.contact || c).name}${(c.contact || c).title ? ` (${(c.contact || c).title})` : ''}${c.role ? ` [${c.role}]` : ''}`)}
+
+**Letzte Aktivitäten:**
+${lines(account.activities, (a) => `- ${new Date(a.date).toLocaleDateString('de-DE')}: ${a.type}${a.summary ? ` – ${a.summary}` : ''}`)}
+
+**Offene Aktionspunkte:**
+${lines(plan?.actions || [], (a) => `- ${a.description}${a.dueDate ? ` (fällig ${new Date(a.dueDate).toLocaleDateString('de-DE')})` : ''}`)}
+
+**Strategische Ziele (intern):**
+${plan?.strategicGoals || 'Nicht erfasst'}
+
+Erstelle ein strukturiertes Briefing mit genau diesen Abschnitten:
+## Kurzfazit
+(2-3 Sätze: Beziehungsstatus, wichtigste Themen)
+
+## Offene Punkte
+(Bullet-Liste, was aktuell läuft oder aussteht)
+
+## Gesprächsempfehlungen
+(2-4 konkrete Themen für das Gespräch)
+
+## Risiken & Hinweise
+(nur wenn relevant, sonst weglassen)
+
+Schreibe präzise und direkt, ohne Füllwörter.`
+
+    const briefing = await callActiveLlm(prompt, { maxTokens: 700 })
+    res.json({ briefing, generatedAt: new Date().toISOString() })
+  } catch (err) {
+    console.error(err)
+    if (err.message?.includes('Keine aktive KI')) return res.status(503).json({ error: err.message })
     res.status(500).json({ error: err.message })
   }
 })

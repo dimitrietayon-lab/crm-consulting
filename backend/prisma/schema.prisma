@@ -310,6 +310,9 @@ model ServiceCatalog {
   aiOpportunities AiOpportunity[]
   packageServices AcquisitionPackageService[]
   campaigns       AcquisitionCampaign[]
+  acquisitionTargets AcquisitionTarget[]
+  packageInfos    AcquisitionPackageInfo[]
+  bundleItems     AcquisitionBundleItem[]
 }
 
 model Contract {
@@ -1138,6 +1141,9 @@ model AcquisitionTarget {
   segment             String
   priority            String    @default("1")
   package             String?
+  // Gewählte Dienstleistung (Dienstkatalog) für das Angebot
+  serviceId           String?
+  service             ServiceCatalog? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   numberOfEmployees   Int?
   sizeCheckedAt       DateTime?
   status              String    @default("offen")
@@ -1146,6 +1152,10 @@ model AcquisitionTarget {
   contactName         String?
   contactTitle        String?
   contactLinkedIn     String?
+  // LinkedIn-Outreach-Tracking: gesendet | angenommen | geantwortet | abgelehnt
+  linkedinStatus      String?
+  linkedinInvitedAt   DateTime?
+  linkedinRepliedAt   DateTime?
   callAttempts        Int       @default(0)
   callTrigger         String?
   emailAllowed        Boolean?
@@ -1185,6 +1195,9 @@ model AcquisitionTarget {
   lossReason          String?
   notes               String?
   stepChecks          Json?
+  // Geführter Akquise-Workflow über die feste App-Pipeline (unabhängig vom status-Feld)
+  // { stage: <stepSlug>, checks: { [status]: { [taskKey]: true } }, values: {} }
+  workflowData        Json?
   accountId           String?
   account             Account?  @relation(fields: [accountId], references: [id])
   campaignId          String?
@@ -1206,6 +1219,7 @@ model AcquisitionTarget {
 
   @@index([campaignId])
   @@index([pipelineId])
+  @@index([serviceId])
 }
 
 // Kundenspezifische Rollen (manuell je Kunde gepflegt)
@@ -1370,6 +1384,7 @@ model AcquisitionOutreachTemplate {
   body       String   @db.Text
   notes      String?
   active     Boolean  @default(true)
+  isDraft    Boolean  @default(false) // KI-generierter Entwurf, noch nicht freigegeben
   usageCount Int      @default(0)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -1427,9 +1442,34 @@ model AcquisitionPackageInfo {
   price       Float    @default(0)
   description String?
   active      Boolean  @default(true)
+  // Dauer des Pakets (Wert + Einheit: day/week/month)
+  duration      Int?
+  durationUnit  String   @default("day")
+  // Zugehörige Dienstleistung, für die dieses Paket definiert ist
+  serviceId   String?
+  service     ServiceCatalog? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   services    AcquisitionPackageService[]
+  roles       AcquisitionPackageRole[]
+  bundleItems AcquisitionBundleItem[]
+
+  @@index([serviceId])
+}
+
+// Berater-Rollen, die in einem Paket enthalten sind – mit Umfang (Headcount)
+model AcquisitionPackageRole {
+  id          String               @id @default(cuid())
+  package     String
+  packageInfo AcquisitionPackageInfo @relation(fields: [package], references: [key], onDelete: Cascade)
+  role        String
+  label       String?
+  headcount   Int                  @default(1)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@unique([package, role])
+  @@index([package])
 }
 
 // Leistungen, die in einem Paket enthalten sind – mit Umfang (Menge)
@@ -1445,6 +1485,35 @@ model AcquisitionPackageService {
 
   @@unique([package, serviceId])
   @@index([package])
+}
+
+// Paket (dienstleistungsübergreifend): kombiniert mehrere Leistungen, je mit
+// einem gewählten Umfang (Umfang-Vorlage = AcquisitionPackageInfo).
+model AcquisitionBundle {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  items       AcquisitionBundleItem[]
+}
+
+model AcquisitionBundleItem {
+  id          String               @id @default(cuid())
+  bundle      String
+  bundleInfo  AcquisitionBundle    @relation(fields: [bundle], references: [key], onDelete: Cascade)
+  serviceId   String
+  service     ServiceCatalog       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  umfangKey   String
+  umfang      AcquisitionPackageInfo @relation(fields: [umfangKey], references: [key], onDelete: Cascade)
+  quantity    Int                  @default(1)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@unique([bundle, serviceId, umfangKey])
+  @@index([bundle])
 }
 
 model AcquisitionSegment {

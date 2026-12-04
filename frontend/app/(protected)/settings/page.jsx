@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { toast } from 'react-hot-toast'
 import SprintSettingsPage, { SPRINT_SETTINGS_TABS } from '../akquise/settings/page'
 import {
@@ -17,6 +18,7 @@ import {
   XCircle,
   Mail,
   Calendar,
+  Linkedin,
   Brain,
   Zap,
   AlertTriangle,
@@ -493,14 +495,21 @@ function UsersTab() {
   )
 }
 
+const PROVIDER_LABEL = { google: 'Google', microsoft: 'Microsoft 365', linkedin: 'LinkedIn' }
+
 function ConnectionsTab() {
-  const [status, setStatus] = useState({ google: false, microsoft: false })
+  const [status, setStatus] = useState({ google: false, microsoft: false, linkedin: false })
+  const [configured, setConfigured] = useState({})
   const [loading, setLoading] = useState(true)
   const [disconnecting, setDisconnecting] = useState('')
 
   useEffect(() => {
-    api.get('/oauth/status')
-      .then((data) => setStatus(data || { google: false, microsoft: false }))
+    const userId = getUser()?.id || ''
+    api.get(`/oauth/status${userId ? `?userId=${encodeURIComponent(userId)}` : ''}`)
+      .then((data) => {
+        setStatus({ google: false, microsoft: false, linkedin: false, ...(data || {}) })
+        setConfigured(data?.configured || {})
+      })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
@@ -511,7 +520,7 @@ function ConnectionsTab() {
     const connected = params.get('connected')
     const error = params.get('error')
     if (connected) {
-      toast.success(`${connected === 'google' ? 'Google' : 'Microsoft'} erfolgreich verbunden!`)
+      toast.success(`${PROVIDER_LABEL[connected] || connected} erfolgreich verbunden!`)
       setStatus((prev) => ({ ...prev, [connected]: true }))
       window.history.replaceState({}, '', window.location.pathname)
     }
@@ -522,12 +531,12 @@ function ConnectionsTab() {
   }, [])
 
   const handleDisconnect = async (provider) => {
-    if (!confirm(`${provider === 'google' ? 'Google' : 'Microsoft'} trennen?`)) return
+    if (!confirm(`${PROVIDER_LABEL[provider] || provider} trennen?`)) return
     setDisconnecting(provider)
     try {
       await api.delete(`/oauth/${provider}/disconnect`)
       setStatus((prev) => ({ ...prev, [provider]: false }))
-      toast.success(`${provider === 'google' ? 'Google' : 'Microsoft'} getrennt.`)
+      toast.success(`${PROVIDER_LABEL[provider] || provider} getrennt.`)
     } catch {
       toast.error('Trennen fehlgeschlagen.')
     } finally {
@@ -561,6 +570,14 @@ function ConnectionsTab() {
       iconColor: 'text-blue-500',
       bgColor: 'bg-blue-50',
     },
+    {
+      id: 'linkedin',
+      name: 'LinkedIn',
+      description: 'Profil/Identität verbinden – Nachrichten & Einladungen bleiben im LinkedIn-Profil (API erlaubt keinen Versand)',
+      icon: Linkedin,
+      iconColor: 'text-sky-600',
+      bgColor: 'bg-sky-50',
+    },
   ]
 
   return (
@@ -583,6 +600,11 @@ function ConnectionsTab() {
               <div>
                 <p className="font-semibold text-gray-900">{conn.name}</p>
                 <p className="text-sm text-gray-500">{conn.description}</p>
+                {configured[conn.id] === false && (
+                  <p className="text-[11px] text-amber-600 mt-0.5">
+                    Zugangsdaten fehlen in der Backend-<code>.env</code>.
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-3 shrink-0">
@@ -604,7 +626,9 @@ function ConnectionsTab() {
               ) : (
                 <button
                   onClick={() => handleConnect(conn.id)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  disabled={configured[conn.id] === false}
+                  title={configured[conn.id] === false ? 'Zugangsdaten in .env hinterlegen' : undefined}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Link2 className="w-4 h-4" />
                   Mit {conn.name} verbinden
@@ -1130,16 +1154,16 @@ function LlmTab() {
 }
 
 const GENERAL_TABS = [
-  { id: 'users',       label: 'Benutzer',       icon: Users },
-  { id: 'categories',  label: 'Kategorien',     icon: ChevronDown },
-  { id: 'connections', label: 'Verbindungen',   icon: Link2 },
-  { id: 'llm',         label: 'KI-Verbindung',  icon: Brain },
+  { id: 'categories',  label: 'Kategorien',    icon: ChevronDown },
+  { id: 'connections', label: 'Integrationen', icon: Link2 },
+  { id: 'llm',         label: 'KI-Verbindung', icon: Brain },
 ]
 
-export default function SettingsMergedPage() {
+function SettingsContent() {
+  const searchParams = useSearchParams()
   const { perms, can } = usePermissions()
   const isAdmin = getUser()?.role === 'admin'
-  // Fallback auf alte sprint_*-Rechte, bis die Portal-Keys migriert sind
+
   const hasGranularSprint = Object.keys(perms || {}).some(
     (key) =>
       (key.startsWith('acquisition_') || key.startsWith('sprint_')) &&
@@ -1148,87 +1172,63 @@ export default function SettingsMergedPage() {
   )
   const canAkquise = isAdmin || hasGranularSprint || can('acquisition_targets') || can('sprint_targets')
 
-  // Admin-only: Benutzer, Kategorien, Verbindungen, KI-Verbindung + Akquise "System"
   const generalTabs = isAdmin ? GENERAL_TABS : []
   const akquiseTabs = canAkquise
     ? SPRINT_SETTINGS_TABS.filter((t) => isAdmin || t.id !== 'system')
     : []
-  const tabs = [...generalTabs, ...akquiseTabs]
-  const tabKey = tabs.map((t) => t.id).join('|')
+  const allTabs = [...generalTabs, ...akquiseTabs]
 
-  const [activeTab, setActiveTab] = useState(tabs[0]?.id || '')
-
-  // Verfügbare Tabs können sich nach dem Laden der Rechte ändern → gültigen Tab wählen
-  useEffect(() => {
-    if (!tabs.some((t) => t.id === activeTab)) setActiveTab(tabs[0]?.id || '')
-  }, [tabKey]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Deep-Link: /settings?tab=users | akquise | <tab-id>
-  useEffect(() => {
-    const initial = new URLSearchParams(window.location.search).get('tab')
-    if (!initial) return
-    const target = initial === 'akquise' ? akquiseTabs[0]?.id : initial
-    if (target && tabs.some((t) => t.id === target)) setActiveTab(target)
-  }, [tabKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rawTab = searchParams.get('tab')
+  const activeTab = (rawTab && allTabs.some((t) => t.id === rawTab))
+    ? rawTab
+    : allTabs[0]?.id || ''
 
   const isAkquiseTab = SPRINT_SETTINGS_TABS.some((t) => t.id === activeTab)
+  const currentLabel = allTabs.find((t) => t.id === activeTab)?.label || 'Einstellungen'
 
-  return (
-    <div className="p-6 max-w-5xl mx-auto group-data-[collapsed=true]/sidebar:max-w-none">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Einstellungen</h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Systemkonfiguration, Akquise und Verwaltung
-        </p>
-      </div>
-
-      {tabs.length === 0 ? (
+  if (allTabs.length === 0) {
+    return (
+      <div className="p-6 max-w-5xl mx-auto">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-gray-900">Einstellungen</h1>
+        </div>
         <div className="bg-white border border-gray-200 rounded-lg p-6 text-sm text-gray-500">
           Für dieses Konto sind keine Einstellungen verfügbar. Wende dich an einen Administrator.
         </div>
-      ) : (
+      </div>
+    )
+  }
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto">
+      {/* Header – zeigt den Namen des aktuell gewählten Bereichs */}
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">{currentLabel}</h1>
+        <p className="text-sm text-gray-500 mt-1">Einstellungen · über die Seitenleiste navigieren</p>
+      </div>
+
+      {/* Inhalt – kein Tab-Strip, Navigation läuft über Sidebar-Flyout */}
+      {!isAkquiseTab && (
         <>
-          {/* Eine gemeinsame Tab-Leiste für Allgemein + Akquise */}
-          <div className="flex flex-wrap gap-1 bg-gray-100 rounded-lg p-1 w-fit mb-6">
-            {tabs.map((tab) => {
-              const Icon = tab.icon
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-all ${
-                    activeTab === tab.id
-                      ? 'bg-white text-gray-900 shadow-sm'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Tab Content – allgemein (nur Admin) */}
-          {!isAkquiseTab && (
-            <>
-              {activeTab === 'users' && <UsersTab />}
-              {activeTab === 'categories' && <CategoriesTab />}
-              {activeTab === 'connections' && <ConnectionsTab />}
-              {activeTab === 'llm' && <LlmTab />}
-            </>
-          )}
-
-          {/* Tab Content – Akquise (bleibt gemountet, damit Eingaben erhalten bleiben) */}
-          {canAkquise && (
-            <div className={isAkquiseTab ? '' : 'hidden'}>
-              <SprintSettingsPage embedded activeTab={activeTab} />
-            </div>
-          )}
+          {activeTab === 'categories'  && <CategoriesTab />}
+          {activeTab === 'connections' && <ConnectionsTab />}
+          {activeTab === 'llm'         && <LlmTab />}
         </>
       )}
+
+      {canAkquise && (
+        <div className={isAkquiseTab ? '' : 'hidden'}>
+          <SprintSettingsPage embedded activeTab={activeTab} />
+        </div>
+      )}
     </div>
+  )
+}
+
+export default function SettingsMergedPage() {
+  return (
+    <Suspense>
+      <SettingsContent />
+    </Suspense>
   )
 }

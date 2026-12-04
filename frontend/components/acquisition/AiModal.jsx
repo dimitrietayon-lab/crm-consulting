@@ -14,14 +14,23 @@ const KIND_LABEL = {
   insights: 'KI-Insights',
 }
 
+// Trennt eine führende "Betreff: …"-Zeile vom übrigen Text (für E-Mail-Entwürfe).
+function splitSubject(text) {
+  const match = /^\s*(?:betreff|subject)\s*:\s*(.+)$/im.exec(text)
+  if (!match) return { subject: null, body: text.trim() }
+  const body = text.replace(match[0], '').trim()
+  return { subject: match[1].trim(), body: body || text.trim() }
+}
+
 // Einheitliches KI-Modal. Lädt je nach `kind` einen Text (oder Insights-Liste)
-// aus /api/acquisition-ai und erlaubt Kopieren bzw. Speichern als Notiz.
-export default function AiModal({ open, onClose, kind, targetId, contextNote, companyName }) {
+// aus /api/acquisition-ai und erlaubt Kopieren bzw. Speichern als Entwurf
+// (Vorlagen-Bibliothek).
+export default function AiModal({ open, onClose, kind, targetId, contextNote, companyName, onDraftSaved }) {
   const [loading, setLoading] = useState(false)
   const [text, setText] = useState('')
   const [items, setItems] = useState([])
   const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [savingDraft, setSavingDraft] = useState(false)
 
   const load = useCallback(async () => {
     if (!open || !kind) return
@@ -62,20 +71,29 @@ export default function AiModal({ open, onClose, kind, targetId, contextNote, co
     }
   }
 
-  async function saveAsNote() {
-    if (!targetId || !result) return
-    setSaving(true)
+  // KI-Text als Entwurf in der Vorlagen-Bibliothek ablegen (nicht aktiv, nicht versendet).
+  async function saveAsDraft() {
+    if (!result) return
+    setSavingDraft(true)
     try {
-      await api.post(`/acquisition/${targetId}/activities`, {
-        type: 'Note',
-        summary: `${KIND_LABEL[kind] || 'KI'}\n\n${result}`,
+      const { subject, body } = splitSubject(result)
+      const label = companyName || 'Zielkunde'
+      const date = new Date().toLocaleDateString('de-DE')
+      const draft = await api.post('/acquisition-outreach/templates', {
+        name: `KI-Entwurf · ${label} · ${date}`.slice(0, 200),
+        channel: 'E-Mail',
+        subject: subject ? subject.slice(0, 300) : null,
+        body: body.slice(0, 20000),
+        active: false,
+        isDraft: true,
       })
-      toast.success('Als Notiz gespeichert')
+      toast.success('Als Entwurf in der Vorlagen-Bibliothek gespeichert')
+      onDraftSaved?.(draft)
       onClose?.()
     } catch (err) {
-      toast.error(err?.message || 'Speichern fehlgeschlagen')
+      toast.error(err?.message || 'Entwurf konnte nicht gespeichert werden')
     } finally {
-      setSaving(false)
+      setSavingDraft(false)
     }
   }
 
@@ -137,14 +155,14 @@ export default function AiModal({ open, onClose, kind, targetId, contextNote, co
           >
             <Copy className="w-3.5 h-3.5" /> Kopieren
           </button>
-          {targetId && (
+          {kind === 'email' && (
             <button
               type="button"
-              onClick={saveAsNote}
-              disabled={saving || loading || !!error || !result}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+              onClick={saveAsDraft}
+              disabled={savingDraft || loading || !!error || !result}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 disabled:opacity-50"
             >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Als Notiz speichern
+              {savingDraft ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Als Entwurf speichern
             </button>
           )}
           <button type="button" onClick={onClose} className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700">

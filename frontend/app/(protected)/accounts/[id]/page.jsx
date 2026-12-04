@@ -395,6 +395,8 @@ export default function AccountDetailPage() {
       ])
       const acc = accountData?.account || accountData
       setAccount(acc)
+      window.__pageTitle = acc?.companyName || null
+      window.dispatchEvent(new CustomEvent('page-title-changed'))
       setNdas(acc?.ndas || [])
       setUsers(usersData?.users || usersData || [])
 

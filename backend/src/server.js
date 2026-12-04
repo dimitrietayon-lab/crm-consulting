@@ -54,6 +54,7 @@ const acquisitionPipelineRoutes = require('./routes/acquisition-pipeline');
 const acquisitionStepsRoutes = require('./routes/acquisition-steps');
 const acquisitionCampaignsRoutes = require('./routes/acquisition-campaigns');
 const acquisitionAiRoutes = require('./routes/acquisition-ai');
+const acquisitionLinkedInRoutes = require('./routes/acquisition-linkedin');
 const { loadPipelines, loadCampaignIndex } = require('./lib/acquisitionPipeline');
 const { startScheduler } = require('./scheduler');
 const { PrismaClient } = require('@prisma/client');
@@ -153,6 +154,7 @@ app.use('/api/acquisition-pipeline', acquisitionPipelineRoutes);
 app.use('/api/acquisition-steps', acquisitionStepsRoutes);
 app.use('/api/acquisition-campaigns', acquisitionCampaignsRoutes);
 app.use('/api/acquisition-ai', acquisitionAiRoutes);
+app.use('/api/acquisition-linkedin', acquisitionLinkedInRoutes);
 
 // Health check
 app.get('/health', (req, res) => {

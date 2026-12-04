@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import {
   LayoutDashboard,
+  Gauge,
   Building2,
   Users,
   TrendingUp,
@@ -29,7 +30,6 @@ import {
   ShoppingCart,
   Package,
   UserCog,
-  LayoutGrid,
   Zap,
   Calculator,
   Banknote,
@@ -40,62 +40,61 @@ import {
   Send,
   BarChart3,
   MapPin,
-  CalendarClock,
   GitBranch,
-  ChevronLeft,
-  ChevronRight,
+  LayoutGrid,
+  Link2,
+  Tag,
+  Bell,
+  BookOpen,
+  AlertTriangle,
+  Megaphone,
 } from 'lucide-react'
 import { getUser, logout } from '@/lib/auth'
-import { getInitials } from '@/lib/utils'
 import { usePermissions } from '@/lib/permissions'
 import { isPathHidden, CRM_PROFILE_EVENT } from '@/lib/crmProfile'
 import PonturoLogo from './PonturoLogo'
 
-// Feature key → required permission key (matches portal feature keys from seed)
+// ─── Feature-Gates ────────────────────────────────────────────────────────────
 const FEATURE_GATES = {
-  '/accounts':         'accounts',
-  '/contacts':         'contacts',
-  '/activities':       'activities',
-  '/documents':        'documents',
-  '/pipeline':         'pipeline',
-  '/proposals':        'proposals',
-  '/contracts':        'contracts',
-  '/projects':         'projects',
-  '/team':             'projects',
-  '/tasks':            'tasks',
-  '/timesheets':       'timesheets',
-  '/key-accounts':     'key_accounts',
-  '/cross-selling':    'cross_selling',
-  '/ai-opportunities': 'ai_opportunities',
-  '/news':             'news_monitoring',
-  '/skills':           'skills',
-  '/expenses':         'expenses',
-  '/material-costs':   'material_costs',
-  '/invoices':         'invoices',
-  '/incoming-invoices':'incoming_invoices',
-  '/buchhaltung':      'buchhaltung',
-  '/finanzplanung':    'finanzplanung',
-  '/lohnverwaltung':   'lohnverwaltung',
-  '/leave':            'leave',
-  '/workflows':        'workflows',
-  // Akquise — granulare Schlüssel; Fallback auf 'acquisition_targets'
-  '/akquise':   'acquisition_targets',
-  '/akquise/dashboard':  'acquisition_dashboard',
-  '/akquise/import':     'acquisition_import',
-  '/akquise/blocklist':  'acquisition_blocklist',
-  '/akquise/activities': 'acquisition_activities',
-  '/akquise/offers':     'acquisition_offers',
-  '/akquise/outreach':   'acquisition_outreach',
-  '/akquise/reporting':  'acquisition_reporting',
-  '/akquise/market':     'acquisition_market',
-  '/akquise/capacity':   'acquisition_capacity',
-  '/akquise/bafa':       'acquisition_bafa',
-  '/akquise/contacts':   'acquisition_contacts',
-  '/akquise/settings':   'acquisition_settings',
+  '/accounts':          'accounts',
+  '/contacts':          'contacts',
+  '/activities':        'activities',
+  '/documents':         'documents',
+  '/pipeline':          'pipeline',
+  '/proposals':         'proposals',
+  '/contracts':         'contracts',
+  '/projects':          'projects',
+  '/team':              'projects',
+  '/tasks':             'tasks',
+  '/timesheets':        'timesheets',
+  '/key-accounts':      'key_accounts',
+  '/cross-selling':     'cross_selling',
+  '/ai-opportunities':  'ai_opportunities',
+  '/news':              'news_monitoring',
+  '/skills':            'skills',
+  '/expenses':          'expenses',
+  '/material-costs':    'material_costs',
+  '/invoices':          'invoices',
+  '/incoming-invoices': 'incoming_invoices',
+  '/buchhaltung':       'buchhaltung',
+  '/finanzplanung':     'finanzplanung',
+  '/lohnverwaltung':    'lohnverwaltung',
+  '/leave':             'leave',
+  '/workflows':         'workflows',
+  '/akquise':              'acquisition_targets',
+  '/akquise/dashboard':    'acquisition_dashboard',
+  '/akquise/import':       'acquisition_import',
+  '/akquise/blocklist':    'acquisition_blocklist',
+  '/akquise/activities':   'acquisition_activities',
+  '/akquise/offers':       'acquisition_offers',
+  '/akquise/outreach':     'acquisition_outreach',
+  '/akquise/reporting':    'acquisition_reporting',
+  '/akquise/market':       'acquisition_market',
+  '/akquise/bafa':         'acquisition_bafa',
+  '/akquise/contacts':     'acquisition_contacts',
+  '/akquise/settings':     'acquisition_settings',
 }
 
-// Gemeinsame Seiten (Aktivitäten/Aufgaben/Dokumente) sind jetzt EINE Seite mit
-// Akquise-Filter. Rollen mit reinen Akquise-Rechten sollen sie weiterhin sehen.
 const FEATURE_ALT_GATES = {
   '/activities': 'acquisition_activities',
   '/tasks':      'acquisition_targets',
@@ -104,8 +103,6 @@ const FEATURE_ALT_GATES = {
   '/proposals':  'acquisition_offers',
 }
 
-// Übergangs-Fallback: bis die Portal-Rechte vollständig umgestellt sind, gilt
-// ein altes sprint_*-Recht weiter (verhindert Aussperrung bei halbem Deploy).
 function legacyAcquisitionKey(key) {
   if (!key) return null
   return key.startsWith('acquisition_') ? key.replace(/^acquisition_/, 'sprint_') : null
@@ -124,60 +121,60 @@ function featureKeyFor(href) {
   return null
 }
 
-// EIN Menü, nach Kundenlebenszyklus geordnet: Akquise (Sprint) → Kunden/Vertrieb
-// (Sprint-Bestand) → Mandate → Analyse/Backoffice.
-// CRM-Profil: Finanzen/Personal/Zeit/Automatisierung werden über `crmProfile`
-// gefiltert – die Definitionen bleiben hier, damit ein Toggle sie wieder einblenden kann.
+// ─── Pinned Items (immer sichtbar, kein Flyout) ───────────────────────────────
+const PINNED_ITEMS = [
+  { label: 'Dashboard',    href: '/',             icon: LayoutDashboard },
+  { label: 'Mein Bereich', href: '/mein-bereich', icon: Gauge },
+]
+
+// ─── Navigations-Gruppen (je Gruppe ein Icon → Flyout) ───────────────────────
 const NAV_GROUPS = [
   {
-    label: 'Portal',
-    items: [
-      { label: 'Dashboard',    href: '/',             icon: LayoutDashboard, alwaysShow: true },
-      { label: 'Mein Bereich', href: '/mein-bereich', icon: LayoutGrid, alwaysShow: true },
-    ],
-  },
-  {
     label: 'Akquise',
+    icon: Crosshair,
     items: [
-      { label: 'Zielkunden',    href: '/akquise',            icon: Crosshair },
-      { label: 'Outreach',      href: '/akquise/outreach',   icon: Send },
-      { label: 'Förderungen',   href: '/akquise/bafa',       icon: Banknote },
-      { label: 'Listen-Import', href: '/akquise/import',     icon: Upload },
-      { label: 'Sperrliste',    href: '/akquise/blocklist',  icon: ShieldAlert },
+      { label: 'Zielkunden',    href: '/akquise',           icon: Crosshair },
+      { label: 'Outreach',      href: '/akquise/outreach',  icon: Send },
+      { label: 'Förderungen',   href: '/akquise/bafa',      icon: Banknote },
+      { label: 'Listen-Import', href: '/akquise/import',    icon: Upload },
+      { label: 'Sperrliste',    href: '/akquise/blocklist', icon: ShieldAlert },
     ],
   },
   {
     label: 'Akquise-Planung',
+    icon: BarChart3,
     items: [
-      { label: 'Marktauswahl', href: '/akquise/market',    icon: MapPin },
-      { label: 'Planung',      href: '/akquise/capacity',  icon: CalendarClock },
-      { label: 'Reporting',    href: '/akquise/reporting', icon: BarChart3 },
-      { label: 'Akquise-Workflows', href: '/akquise/workflows', icon: GitBranch, adminOnly: true },
+      { label: 'Marktauswahl',      href: '/akquise/market',     icon: MapPin },
+      { label: 'Reporting',         href: '/akquise/reporting',  icon: BarChart3 },
+      { label: 'Akquise-Workflows', href: '/akquise/workflows',  icon: GitBranch, adminOnly: true },
     ],
   },
   {
     label: 'Kunden & Vertrieb',
+    icon: Building2,
     items: [
-      { label: 'Accounts',     href: '/accounts',     icon: Building2 },
-      { label: 'Kontakte',     href: '/contacts',     icon: Users },
-      { label: 'Aktivitäten',  href: '/activities',   icon: Activity },
-      { label: 'Deals',        href: '/pipeline',     icon: TrendingUp },
-      { label: 'Angebote',     href: '/proposals',    icon: FileText },
-      { label: 'Verträge',     href: '/contracts',    icon: FileCheck },
+      { label: 'Accounts',    href: '/accounts',  icon: Building2 },
+      { label: 'Kontakte',    href: '/contacts',  icon: Users },
+      { label: 'Aktivitäten', href: '/activities',icon: Activity },
+      { label: 'Deals',       href: '/pipeline',  icon: TrendingUp },
+      { label: 'Angebote',    href: '/proposals', icon: FileText },
+      { label: 'Verträge',    href: '/contracts', icon: FileCheck },
     ],
   },
   {
     label: 'Mandate',
+    icon: Briefcase,
     items: [
       { label: 'Projekte',      href: '/projects',   icon: Briefcase },
-      { label: 'Team',          href: '/team',       icon: Users },
-      { label: 'Aufgaben',      href: '/tasks',      icon: CheckSquare },
-      { label: 'Zeiterfassung', href: '/timesheets', icon: Clock },
-      { label: 'Dokumente',     href: '/documents',  icon: FolderOpen },
+      { label: 'Team',          href: '/team',        icon: Users },
+      { label: 'Aufgaben',      href: '/tasks',       icon: CheckSquare },
+      { label: 'Zeiterfassung', href: '/timesheets',  icon: Clock },
+      { label: 'Dokumente',     href: '/documents',   icon: FolderOpen },
     ],
   },
   {
     label: 'Analyse',
+    icon: Star,
     items: [
       { label: 'Key Accounts',  href: '/key-accounts',  icon: Star },
       { label: 'Cross-Selling', href: '/cross-selling', icon: Shuffle },
@@ -185,6 +182,7 @@ const NAV_GROUPS = [
   },
   {
     label: 'KI & Analyse',
+    icon: Brain,
     items: [
       { label: 'KI-Opportunities', href: '/ai-opportunities', icon: Brain },
       { label: 'News Monitoring',  href: '/news',             icon: Newspaper },
@@ -193,44 +191,79 @@ const NAV_GROUPS = [
   },
   {
     label: 'Fi & Co',
+    icon: Receipt,
     items: [
-      { label: 'Reisekosten',         href: '/expenses',          icon: Receipt },
-      { label: 'Materialkosten',      href: '/material-costs',    icon: ShoppingCart },
-      { label: 'Ausgangsrechnungen',  href: '/invoices',          icon: FileSpreadsheet },
-      { label: 'Eingangsrechnungen',  href: '/incoming-invoices', icon: ArrowDownToLine },
+      { label: 'Reisekosten',        href: '/expenses',          icon: Receipt },
+      { label: 'Materialkosten',     href: '/material-costs',    icon: ShoppingCart },
+      { label: 'Ausgangsrechnungen', href: '/invoices',          icon: FileSpreadsheet },
+      { label: 'Eingangsrechnungen', href: '/incoming-invoices', icon: ArrowDownToLine },
     ],
   },
   {
     label: 'Buchhaltung',
+    icon: Calculator,
     items: [
-      { label: 'Buchhaltung',   href: '/buchhaltung',   icon: Calculator },
+      { label: 'Buchhaltung',   href: '/buchhaltung',  icon: Calculator },
       { label: 'Finanzplanung', href: '/finanzplanung', icon: TrendingUp },
     ],
   },
   {
     label: 'Personal',
+    icon: CalendarOff,
     items: [
-      { label: 'Abwesenheiten', href: '/leave',          icon: CalendarOff },
-      { label: 'Lohnverwaltung', href: '/lohnverwaltung', icon: Banknote, alwaysShow: true },
+      { label: 'Abwesenheiten',  href: '/leave',          icon: CalendarOff },
+      { label: 'Lohnverwaltung', href: '/lohnverwaltung', icon: Banknote },
     ],
   },
   {
     label: 'Automatisierung',
+    icon: Zap,
     items: [
       { label: 'Workflows', href: '/workflows', icon: Zap },
     ],
   },
+  {
+    label: 'Einstellungen',
+    icon: Settings,
+    items: [
+      // ── System (Admin only) ────────────────────────────────────────────────
+      { label: 'Kategorien',     href: '/settings?tab=categories',         icon: Tag,           adminOnly: true, section: 'System' },
+      { label: 'Integrationen',  href: '/settings?tab=connections',        icon: Link2,         adminOnly: true },
+      { label: 'KI-Verbindung',  href: '/settings?tab=llm',               icon: Brain,         adminOnly: true },
+      // ── Akquise ───────────────────────────────────────────────────────────
+      { label: 'Quoten',         href: '/settings?tab=quoten',             icon: BarChart3,     acquisitionOnly: true, section: 'Akquise' },
+      { label: 'Akquise-Info',   href: '/settings?tab=info',               icon: Building2,     acquisitionOnly: true },
+      { label: 'Branchen',       href: '/settings?tab=branchen',           icon: LayoutGrid,    acquisitionOnly: true },
+      { label: 'Förderungen',    href: '/settings?tab=foerderung',         icon: Banknote,      acquisitionOnly: true },
+      { label: 'Benachricht.',   href: '/settings?tab=benachrichtigungen', icon: Bell,          acquisitionOnly: true },
+      { label: 'Kampagnen',      href: '/settings?tab=campaigns',          icon: Megaphone,     acquisitionOnly: true },
+      { label: 'Schritt-Bibl.', href: '/settings?tab=steps',              icon: BookOpen,      acquisitionOnly: true },
+      { label: 'Danger Zone',    href: '/settings?tab=system',             icon: AlertTriangle, adminOnly: true, acquisitionOnly: true },
+    ],
+  },
 ]
 
-export default function Sidebar({ collapsed = false, onToggleCollapsed }) {
+const ADMIN_GROUP = {
+  label: 'Admin',
+  icon: UserCog,
+  items: [
+    { label: 'Benutzerverwaltung',  href: '/admin',             icon: UserCog,     alwaysShow: true },
+    { label: 'CRM-Profil',          href: '/crm-profil',        icon: ShieldCheck, alwaysShow: true },
+    { label: 'Pakete & Leistungen', href: '/pakete-leistungen', icon: Package,     alwaysShow: true },
+  ],
+}
+
+// ─── Sidebar ──────────────────────────────────────────────────────────────────
+export default function Sidebar() {
   const pathname = usePathname()
   const user = getUser()
   const isAdmin = user?.role === 'admin'
   const { can, loading: permsLoading, perms } = usePermissions()
   const [, setProfileTick] = useState(0)
   const [profileReady, setProfileReady] = useState(false)
+  const [flyout, setFlyout] = useState(null) // { label, items, top }
+  const closeTimer = useRef(null)
 
-  // CRM-Profil-Änderungen (gleicher Tab oder anderer Tab) sofort übernehmen
   useEffect(() => {
     setProfileReady(true)
     const bump = () => setProfileTick((v) => v + 1)
@@ -242,46 +275,46 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed }) {
     }
   }, [])
 
+  // Flyout schließen wenn Route wechselt
+  useEffect(() => { setFlyout(null) }, [pathname])
+
+  function openFlyout(group, el) {
+    clearTimeout(closeTimer.current)
+    const rect = el.getBoundingClientRect()
+    const itemHeight = 36
+    const sections = new Set(group.items.map((i) => i.section).filter(Boolean)).size
+    const panelH = group.items.length * itemHeight + sections * 28 + 56
+    const maxH = window.innerHeight * 0.9
+    const top = Math.max(8, Math.min(rect.top, window.innerHeight - Math.min(panelH, maxH) - 8))
+    setFlyout({ label: group.label, items: group.items, top })
+  }
+
+  function delayClose() {
+    closeTimer.current = setTimeout(() => setFlyout(null), 120)
+  }
+
+  function cancelClose() {
+    clearTimeout(closeTimer.current)
+  }
+
   const AKQUISE_SUBPAGES = new Set([
     'dashboard', 'me', 'import', 'blocklist', 'activities', 'offers',
-    'outreach', 'team', 'reporting', 'market', 'capacity', 'bafa', 'settings', 'contacts',
-    'tasks', 'documents', 'workflows',
+    'outreach', 'team', 'reporting', 'market', 'capacity', 'bafa',
+    'settings', 'contacts', 'tasks', 'documents', 'workflows',
   ])
 
   function isActive(href) {
     if (href === '/') return pathname === '/'
     if (href === '/akquise') {
       if (pathname === href) return true
-      // Detailseiten (/akquise/<id>, /akquise/<id>/prozess) gehören zu Zielkunden
+      if (!pathname.startsWith('/akquise/')) return false
       const segment = pathname.split('/')[2]
       return Boolean(segment) && !AKQUISE_SUBPAGES.has(segment)
     }
-    return pathname === href || pathname.startsWith(href + '/')
-  }
-
-  function isVisible(item) {
-    // CRM-Profil schneidet Module nur aus der Navigation – vor allen anderen Regeln.
-    // Erst nach dem Mount lesen, damit Server- und Client-Render übereinstimmen.
-    if (profileReady && isPathHidden(item.href)) return false
-    if (item.alwaysShow) return true
-    if (item.adminOnly && !isAdmin) return false
-    if (isAdmin) return true  // legacy admin sees everything
-    const featureKey = featureKeyFor(item.href)
-    if (!featureKey) return true
-    if (permsLoading) return false
-    if (can(featureKey)) return true
-    const legacyKey = legacyAcquisitionKey(featureKey)
-    if (legacyKey && can(legacyKey)) return true
-    // Gemeinsame Seiten: Akquise-Rollen behalten Zugriff über ihr Akquise-Recht.
-    const altKey = FEATURE_ALT_GATES[item.href]
-    if (altKey && can(altKey)) return true
-    if (altKey && can(legacyAcquisitionKey(altKey))) return true
-    // Fallback: Rollen ohne granulare Rechte behalten den Zugriff über das
-    // Sammelrecht 'acquisition_targets' (bzw. das alte 'sprint_targets').
-    if ((featureKey.startsWith('acquisition_') || altKey) && !hasGranularAcquisition) {
-      if (can('acquisition_targets') || can('sprint_targets')) return true
-    }
-    return false
+    // For hrefs with query params (e.g. /settings?tab=users): active = path matches
+    const hrefPath = href.split('?')[0]
+    if (href.includes('?')) return pathname === hrefPath
+    return pathname === hrefPath || pathname.startsWith(hrefPath + '/')
   }
 
   const hasGranularAcquisition = Object.keys(perms || {}).some(
@@ -290,166 +323,160 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed }) {
       key !== 'acquisition_targets' && key !== 'sprint_targets' &&
       perms[key]?.canView
   )
+  const canAcquisition = isAdmin || hasGranularAcquisition || can('acquisition_targets') || can('sprint_targets')
 
-  const systemGroup = {
-    label: 'System',
-    items: [
-      { label: 'Einstellungen', href: '/settings', icon: Settings, alwaysShow: true },
-    ],
+  function isItemVisible(item) {
+    if (profileReady && isPathHidden(item.href.split('?')[0])) return false
+    // adminOnly check comes BEFORE alwaysShow so it isn't bypassed
+    if (item.adminOnly && !isAdmin) return false
+    if (item.acquisitionOnly && !canAcquisition) return false
+    if (item.alwaysShow) return true
+    if (isAdmin) return true
+    const featureKey = featureKeyFor(item.href.split('?')[0])
+    if (!featureKey) return true
+    if (permsLoading) return false
+    if (can(featureKey)) return true
+    const legacyKey = legacyAcquisitionKey(featureKey)
+    if (legacyKey && can(legacyKey)) return true
+    const altKey = FEATURE_ALT_GATES[item.href]
+    if (altKey && can(altKey)) return true
+    if (altKey && can(legacyAcquisitionKey(altKey))) return true
+    if ((featureKey.startsWith('acquisition_') || altKey) && !hasGranularAcquisition) {
+      if (can('acquisition_targets') || can('sprint_targets')) return true
+    }
+    return false
   }
 
-  // Filter groups to only show groups that have at least one visible item
-  const visibleGroups = [...NAV_GROUPS, systemGroup]
-    .map((group) => ({
-      ...group,
-      items: group.items.filter(isVisible),
-    }))
-    .filter((group) => group.items.length > 0)
+  const allGroups = [...NAV_GROUPS, ...(isAdmin ? [ADMIN_GROUP] : [])]
+  const visibleGroups = allGroups
+    .map((g) => ({ ...g, items: g.items.filter(isItemVisible) }))
+    .filter((g) => g.items.length > 0)
+
+  const flyoutGroup = flyout ? visibleGroups.find((g) => g.label === flyout.label) : null
+
+  // Klassen-Helfer
+  const iconBtn = (active, highlight) =>
+    `relative flex items-center justify-center w-10 h-10 rounded-xl transition-colors ${
+      active || highlight
+        ? 'bg-slate-700 text-white'
+        : 'text-slate-400 hover:text-white hover:bg-slate-800'
+    }`
 
   return (
-    <aside className={`flex flex-col ${collapsed ? 'w-[76px]' : 'w-[248px]'} h-screen bg-slate-900 border-r border-slate-800 overflow-y-auto overflow-x-hidden transition-[width] duration-200 shrink-0`}>
-      {/* Logo / Brand + Einklappen */}
-      <div className={`flex items-center h-[62px] border-b border-slate-800 shrink-0 ${collapsed ? 'justify-between gap-1 px-1.5' : 'justify-between gap-3 px-4'}`}>
-        <div className="flex items-center gap-3 min-w-0">
+    <>
+      {/* ── Schmale Sidebar ── */}
+      <aside className="w-16 h-screen bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 overflow-hidden">
+
+        {/* Logo */}
+        <div className="flex items-center justify-center h-[62px] border-b border-slate-800 shrink-0">
           <PonturoLogo className="w-8 h-8" />
-          {!collapsed && (
-            <div className="min-w-0">
-              <p className="text-white text-sm font-bold leading-tight truncate">CRM</p>
-              <p className="text-slate-400 text-xs truncate">Consulting Business Suite</p>
-            </div>
-          )}
         </div>
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          title={collapsed ? 'Sidebar ausklappen' : 'Sidebar einklappen'}
-          aria-label={collapsed ? 'Sidebar ausklappen' : 'Sidebar einklappen'}
-          className="flex items-center justify-center p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/60 transition-colors shrink-0"
-        >
-          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </button>
-      </div>
 
-      {/* Navigation */}
-      <nav className={`flex-1 py-4 space-y-3.5 ${collapsed ? 'px-2' : 'px-2.5'}`}>
-        {visibleGroups.map((group) => (
-          <div key={group.label}>
-            {!collapsed && (
-              <p className="px-2 mb-1 text-[9px] font-bold text-slate-500 uppercase tracking-[0.09em]">
-                {group.label}
-              </p>
-            )}
-            <ul className="space-y-0.5">
-              {group.items.map((item) => {
-                const Icon = item.icon
-                const active = isActive(item.href)
-                return (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      title={collapsed ? item.label : undefined}
-                      aria-label={item.label}
-                      className={
-                        active
-                          ? `flex items-center gap-2.5 rounded-lg text-[12.5px] font-semibold text-white bg-slate-700 ${collapsed ? 'justify-center px-2 py-2' : 'px-2 py-1.5'}`
-                          : `flex items-center gap-2.5 rounded-lg text-[12.5px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors ${collapsed ? 'justify-center px-2 py-2' : 'px-2 py-1.5'}`
-                      }
-                    >
-                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-400' : 'text-slate-400'}`} />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        ))}
+        {/* Navigation */}
+        <nav className="flex-1 py-3 flex flex-col items-center gap-1 px-3">
 
-        {/* Admin link — only for admins */}
-        {isAdmin && (
-          <div>
-            {!collapsed && (
-              <p className="px-2 mb-1 text-[9px] font-bold text-slate-500 uppercase tracking-[0.09em]">
-                Admin
-              </p>
-            )}
-            <ul className="space-y-0.5">
-              <li>
-                <Link
-                  href="/admin"
-                  title={collapsed ? 'Benutzerverwaltung' : undefined}
-                  aria-label="Benutzerverwaltung"
-                  className={
-                    isActive('/admin')
-                      ? `flex items-center gap-2.5 rounded-lg text-[12.5px] font-semibold text-white bg-slate-700 ${collapsed ? 'justify-center px-2 py-2' : 'px-2 py-1.5'}`
-                      : `flex items-center gap-2.5 rounded-lg text-[12.5px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors ${collapsed ? 'justify-center px-2 py-2' : 'px-2 py-1.5'}`
-                  }
-                >
-                  <UserCog className={`w-4 h-4 shrink-0 ${isActive('/admin') ? 'text-blue-400' : 'text-slate-400'}`} />
-                  {!collapsed && <span className="truncate">Benutzerverwaltung</span>}
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/crm-profil"
-                  title={collapsed ? 'CRM-Profil' : undefined}
-                  aria-label="CRM-Profil"
-                  className={
-                    isActive('/crm-profil')
-                      ? `flex items-center gap-2.5 rounded-lg text-[12.5px] font-semibold text-white bg-slate-700 ${collapsed ? 'justify-center px-2 py-2' : 'px-2 py-1.5'}`
-                      : `flex items-center gap-2.5 rounded-lg text-[12.5px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors ${collapsed ? 'justify-center px-2 py-2' : 'px-2 py-1.5'}`
-                  }
-                >
-                  <ShieldCheck className={`w-4 h-4 shrink-0 ${isActive('/crm-profil') ? 'text-blue-400' : 'text-slate-400'}`} />
-                  {!collapsed && <span className="truncate">CRM-Profil</span>}
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/pakete-leistungen"
-                  title={collapsed ? 'Pakete & Leistungen' : undefined}
-                  aria-label="Pakete & Leistungen"
-                  className={
-                    isActive('/pakete-leistungen')
-                      ? `flex items-center gap-2.5 rounded-lg text-[12.5px] font-semibold text-white bg-slate-700 ${collapsed ? 'justify-center px-2 py-2' : 'px-2 py-1.5'}`
-                      : `flex items-center gap-2.5 rounded-lg text-[12.5px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors ${collapsed ? 'justify-center px-2 py-2' : 'px-2 py-1.5'}`
-                  }
-                >
-                  <Package className={`w-4 h-4 shrink-0 ${isActive('/pakete-leistungen') ? 'text-blue-400' : 'text-slate-400'}`} />
-                  {!collapsed && <span className="truncate">Pakete &amp; Leistungen</span>}
-                </Link>
-              </li>
-            </ul>
-          </div>
-        )}
-      </nav>
+          {/* Pinned: Dashboard + Mein Bereich */}
+          {PINNED_ITEMS.map((item) => {
+            const Icon = item.icon
+            const active = isActive(item.href)
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                title={item.label}
+                aria-label={item.label}
+                className={iconBtn(active, false)}
+              >
+                <Icon className={`w-5 h-5 ${active ? 'text-blue-400' : ''}`} />
+                {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-blue-400 rounded-r-full" />}
+              </Link>
+            )
+          })}
 
-      {/* User section — eine Zeile wie Variante A */}
-      <div className={`py-3 border-t border-slate-800 shrink-0 ${collapsed ? 'px-2' : 'px-3'}`}>
-        <div className={`flex items-center rounded-lg ${collapsed ? 'flex-col gap-2 px-1 py-1.5' : 'gap-2.5 px-2 py-1.5'}`}>
-          <div className="flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white text-xs font-bold shrink-0" title={user?.name || user?.email || 'Benutzer'}>
-            {getInitials(user?.name || user?.email || 'U')}
-          </div>
-          {!collapsed && (
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-white truncate">
-                {user?.name || 'Benutzer'}
-              </p>
-              <p className="text-xs text-slate-400 truncate">
-                {ROLE_LABELS[user?.role] || 'Benutzer'}
-              </p>
-            </div>
-          )}
+          <div className="w-6 border-t border-slate-700 my-1" />
+
+          {/* Gruppen-Icons → Flyout */}
+          {visibleGroups.map((group) => {
+            const GroupIcon = group.icon
+            const hasActive = group.items.some((item) => isActive(item.href))
+            const isFlyoutOpen = flyout?.label === group.label
+            return (
+              <button
+                key={group.label}
+                type="button"
+                title={group.label}
+                aria-label={group.label}
+                className={iconBtn(hasActive, isFlyoutOpen)}
+                onMouseEnter={(e) => openFlyout(group, e.currentTarget)}
+                onMouseLeave={delayClose}
+              >
+                <GroupIcon className={`w-5 h-5 ${hasActive ? 'text-blue-400' : ''}`} />
+                {hasActive && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-blue-400 rounded-r-full" />}
+              </button>
+            )
+          })}
+        </nav>
+
+        {/* User */}
+        <div className="shrink-0 border-t border-slate-800 py-3 flex flex-col items-center">
           <button
             onClick={logout}
-            title="Abmelden"
+            title={`Abmelden (${user?.name || user?.email || ''})`}
             aria-label="Abmelden"
-            className="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/60 transition-colors shrink-0"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/60 transition-colors"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-5 h-5" />
           </button>
         </div>
-      </div>
-    </aside>
+      </aside>
+
+      {/* ── Flyout-Panel ── */}
+      {flyout && flyoutGroup && (
+        <div
+          className="fixed z-50 flex flex-col bg-slate-800 border border-slate-700/60 shadow-2xl rounded-xl py-2 w-56 flyout-panel max-h-[90vh] overflow-y-auto"
+          style={{ left: 68, top: flyout.top }}
+          onMouseEnter={cancelClose}
+          onMouseLeave={delayClose}
+        >
+          {/* Gruppen-Titel */}
+          <p className="px-3 pb-1.5 pt-0.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+            {flyout.label}
+          </p>
+
+          {/* Items — with optional section headers */}
+          <ul className="px-1.5">
+            {flyoutGroup.items.map((item, i) => {
+              const Icon = item.icon
+              // Items with ?tab= params: active only for group icon, not individual highlight
+              const active = !item.href.includes('?') && isActive(item.href)
+              const prevItem = flyoutGroup.items[i - 1]
+              const showSection = item.section && item.section !== prevItem?.section
+              return (
+                <li key={item.href}>
+                  {showSection && (
+                    <p className={`px-2.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest ${i === 0 ? 'pt-0.5 pb-1' : 'pt-3 pb-1'}`}>
+                      {item.section}
+                    </p>
+                  )}
+                  <Link
+                    href={item.href}
+                    onClick={() => setFlyout(null)}
+                    className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] font-medium transition-colors mb-0.5 ${
+                      active
+                        ? 'bg-slate-700 text-white'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-700/60'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-400' : 'text-slate-400'}`} />
+                    <span className="truncate">{item.label}</span>
+                    {active && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </>
   )
 }

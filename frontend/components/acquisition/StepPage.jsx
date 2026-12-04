@@ -90,6 +90,7 @@ export default function StepPage({ targetId, slug }) {
   const [pendingLog, setPendingLog] = useState(false)
   const [showExitConfirm, setShowExitConfirm] = useState(false)
   const [aiKind, setAiKind] = useState(null)
+  const [services, setServices] = useState([])
 
   const fetchTarget = useCallback(async () => {
     setLoading(true)
@@ -132,6 +133,15 @@ export default function StepPage({ targetId, slug }) {
   }
   // Gesperrt = in früherem Schritt erfasst und dort bereits gespeichert.
   const isFieldLocked = (f) => lockedFields.includes(f.payload) && hasTargetValue(f.payload)
+
+  // Dienstleistungs-Auswahl (Feldtyp „service") nutzt den Dienstkatalog.
+  const needsServices = fields.some((f) => f.type === 'service')
+  useEffect(() => {
+    if (!needsServices || services.length) return
+    api.get('/proposals/services')
+      .then((data) => setServices(Array.isArray(data) ? data : data.services || []))
+      .catch(() => {})
+  }, [needsServices, services.length])
 
   const plannedDate = useMemo(() => {
     const dateField = fields.find((f) => f.type === 'date')
@@ -362,7 +372,20 @@ export default function StepPage({ targetId, slug }) {
                   <label className="block text-[11px] font-medium text-gray-600 mb-1">
                     {f.label}{f.required && <span className="text-red-500"> *</span>}
                   </label>
-                  {f.type === 'select' ? (
+                  {f.type === 'service' ? (
+                    <select
+                      value={values[f.payload] ?? (target?.[f.payload] || '')}
+                      onChange={(e) => setValue(f.payload, e.target.value)}
+                      className={CLS_FIELD}
+                    >
+                      <option value="">-- Dienstleistung wählen --</option>
+                      {services.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}{s.category ? ` · ${s.category}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : f.type === 'select' ? (
                     <select value={values[f.payload] ?? ''} onChange={(e) => setValue(f.payload, e.target.value)} className={CLS_FIELD}>
                       <option value="">-- wählen --</option>
                       {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}

@@ -26,6 +26,20 @@ function euro(value) {
   return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(Number(value) || 0)
 }
 
+// ISO-/YYYY-MM-DD-Wert → DD.MM.YYYY (für die Prompt-Formulierung).
+function deDate(value) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : String(value || '')
+}
+
+// Terminvorschlag (YYYY-MM-DDTHH:mm) → „DD.MM.YYYY, HH:mm Uhr".
+function slotText(value) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/)
+  if (!m) return String(value || '')
+  const d = `${m[3]}.${m[2]}.${m[1]}`
+  return m[4] ? `${d}, ${m[4]}:${m[5]} Uhr` : d
+}
+
 async function loadTarget(id) {
   return prisma.acquisitionTarget.findUnique({
     where: { id },
@@ -59,6 +73,7 @@ function buildContext(target) {
     `Angebotswert: ${euro(target.offerValue)} · Selbsttest-Score: ${target.selfTestScore ?? '—'}`,
     `Ansprechpartner (primär): ${target.contactName || '—'}${target.contactTitle ? `, ${target.contactTitle}` : ''}`,
     target.nextStep ? `Nächster Schritt: ${target.nextStep} (${dateStr(target.nextStepDue)})` : 'Nächster Schritt: —',
+    target.firstMeetingDate ? `Vereinbarter Termin (Qualifizierungsgespräch): ${deDate(dateStr(target.firstMeetingDate))}` : 'Vereinbarter Termin (Qualifizierungsgespräch): —',
     target.notes ? `Notizen: ${String(target.notes).replace(/\s+/g, ' ').slice(0, 600)}` : 'Notizen: —',
     contacts.length ? `Kontakte:\n${contacts.join('\n')}` : 'Kontakte: —',
     activities.length ? `Letzte Aktivitäten:\n${activities.join('\n')}` : 'Letzte Aktivitäten: —',
@@ -88,25 +103,104 @@ async function generate(res, target, prompt, maxTokens) {
   }
 }
 
+// ── Strukturierte KI-Recherche ──────────────────────────────────────────────
+function asStr(v) { return v == null ? '' : String(v).trim().slice(0, 600) }
+function asList(v, max = 5) {
+  if (!Array.isArray(v)) return []
+  return v
+    .map((x) => asStr(typeof x === 'string' ? x : (x?.text || x?.punkt || x?.rolle || x?.name || '')))
+    .filter(Boolean)
+    .slice(0, max)
+}
+function parseJsonObject(text) {
+  if (!text) return null
+  let t = String(text).trim()
+  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  if (fence) t = fence[1].trim()
+  const start = t.indexOf('{')
+  const end = t.lastIndexOf('}')
+  if (start >= 0 && end > start) t = t.slice(start, end + 1)
+  try { return JSON.parse(t) } catch { return null }
+}
+function normalizeResearch(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {}
+  return {
+    unternehmensprofil: asStr(r.unternehmensprofil || r.kurzbild),
+    ansatzpunkte: asList(r.ansatzpunkte),
+    hypothesen: asList(r.hypothesen || r.schmerz),
+    rollen: asList(r.rollen),
+    pruefen: asList(r.pruefen, 6),
+    naechsterSchritt: asStr(r.naechsterSchritt),
+  }
+}
+function researchToText(d) {
+  const L = []
+  if (d.unternehmensprofil) L.push(`Unternehmensprofil: ${d.unternehmensprofil}`)
+  if (d.ansatzpunkte.length) L.push(`KI-Ansatzpunkte:\n- ${d.ansatzpunkte.join('\n- ')}`)
+  if (d.hypothesen.length) L.push(`Schmerz-Hypothesen:\n- ${d.hypothesen.join('\n- ')}`)
+  if (d.rollen.length) L.push(`Entscheider-Rollen:\n- ${d.rollen.join('\n- ')}`)
+  if (d.pruefen.length) L.push(`Vor der Ansprache prüfen:\n- ${d.pruefen.join('\n- ')}`)
+  if (d.naechsterSchritt) L.push(`Nächster Schritt: ${d.naechsterSchritt}`)
+  return L.join('\n\n')
+}
+
 // POST /api/acquisition-ai/research
+// Liefert strukturierte Daten (für die Übernehmen-Buttons) und einen
+// lesbaren Text (Anzeige/Kopieren).
 router.post('/research', requireTarget, async (req, res) => {
   try {
     const target = await loadTarget(req.body.targetId)
     if (!target) return res.status(404).json({ error: 'Zielkunde nicht gefunden' })
-    const prompt = `Du bist ein erfahrener B2B-Vertriebsstratege im Bereich KI-Readiness-Beratung. Erstelle auf Basis der folgenden Daten ein kurzes Recherche-Profil (max. 250 Wörter, Deutsch, Du-Form vermeiden, Sie-Form ok). Gliedere in: 1) Unternehmensprofil, 2) Mögliche KI-Ansatzpunkte, 3) Schmerzpunkte/Hypothesen, 4) Entscheider-Rollen, 5) Nächste Recherchefrage. Erfinde keine Fakten; kennzeichne Annahmen als Hypothese.\n\nDATEN:\n${buildContext(target)}`
-    return await generate(res, target, prompt, 900)
+    const prompt = `Du bist ein erfahrener B2B-Vertriebsstratege im Bereich KI-Readiness-Beratung. Erstelle auf Basis der Daten ein Recherche-Profil. Deutsch, Sie-Form, keine Floskeln. Erfinde keine Fakten; kennzeichne Annahmen als Hypothese.\n\nAntworte NUR mit einem JSON-Objekt in genau dieser Form:\n{"unternehmensprofil":"2-3 Sätze, was das Unternehmen macht","ansatzpunkte":["möglicher KI-Ansatzpunkt"],"hypothesen":["vermuteter Schmerz/Problem"],"rollen":["passende Entscheider-Rolle"],"pruefen":["was vor der Ansprache verifiziert werden muss (mit Quelle)"],"naechsterSchritt":"ein konkreter nächster Recherche-Schritt"}\nJe Liste höchstens 5 Einträge.\n\nDATEN:\n${buildContext(target)}`
+    let raw
+    try {
+      raw = (await callActiveLlm(prompt, { maxTokens: 1100 })).trim()
+    } catch (err) {
+      return fail(res, err)
+    }
+    const data = normalizeResearch(parseJsonObject(raw))
+    const text = researchToText(data) || raw
+    return res.json({ text, data, targetId: target.id, companyName: target.companyName })
   } catch (err) {
     return fail(res, err)
   }
 })
 
 // POST /api/acquisition-ai/email
+// mode: 'intro' (Default) | 'linkedin' | 'termin' | 'followup' | 'angebot' | 'fragebogen'
 router.post('/email', requireTarget, async (req, res) => {
   try {
     const target = await loadTarget(req.body.targetId)
     if (!target) return res.status(404).json({ error: 'Zielkunde nicht gefunden' })
     const sender = req.user?.name || 'Ihr innolab Team'
-    const prompt = `Du schreibst eine kalte B2B-E-Mail (Deutsch, Sie-Form, max. 160 Wörter) für einen KI-Readiness-Sprint. Ausgabeformat exakt:\nBetreff: <Betreff>\n\n<E-Mail-Text>\n\nAbsender: ${sender} (innolab)\nBeziehe dich auf Branche, Anlass und einen konkreten Nutzen. Nenne genau einen Terminvorschlag (in 5 Werktagen). Keine Floskeln, keine erfundenen Referenzen. Prüfe § 7 UWG: Der Text dient als Entwurf, der Versand erfolgt nur mit Einwilligung.\n\nDATEN:\n${buildContext(target)}`
+    const mode = typeof req.body.mode === 'string' ? req.body.mode : 'intro'
+    // Vom Nutzer festgelegter Termin (Frontend) hat Vorrang vor dem gespeicherten Wert.
+    const appointmentDate = String(req.body.appointmentDate || '').slice(0, 10)
+    const hasAppt = /^\d{4}-\d{2}-\d{2}$/.test(appointmentDate)
+    const apptText = hasAppt ? deDate(appointmentDate) : ''
+    // Bis zu drei konkrete Terminvorschläge (Datum + Uhrzeit) aus dem Frontend.
+    const rawSlots = Array.isArray(req.body.appointmentSlots) ? req.body.appointmentSlots : []
+    const slots = rawSlots
+      .filter((s) => typeof s === 'string' && s.trim())
+      .slice(0, 3)
+      .map(slotText)
+    const hasSlots = slots.length > 0
+    const useFixed = !hasSlots && hasAppt
+    const MODES = {
+      intro: `Du schreibst eine kalte B2B-E-Mail (Deutsch, Sie-Form, max. 160 Wörter) für einen KI-Readiness-Sprint. Ausgabeformat exakt:\nBetreff: <Betreff>\n\n<E-Mail-Text>\n\nAbsender: ${sender} (innolab)\nBeziehe dich auf Branche, Anlass und einen konkreten Nutzen.${hasSlots || useFixed ? '' : ' Nenne genau einen Terminvorschlag (in 5 Werktagen).'} Keine Floskeln, keine erfundenen Referenzen.`,
+      linkedin: `Du schreibst eine LinkedIn-Vernetzungsanfrage (Deutsch, Sie-Form, max. 300 Zeichen) für einen KI-Readiness-Sprint. Ausgabeformat exakt:\n<Anfragetext, ohne Betreff>\n\nAbsender: ${sender} (innolab)\nNenne einen konkreten Bezug und einen Mehrwert, keine Floskeln, keine erfundenen Fakten.`,
+      termin: `Du schreibst eine Terminanfrage per E-Mail (Deutsch, Sie-Form, max. 120 Wörter) für einen KI-Readiness-Sprint. Ausgabeformat exakt:\nBetreff: <Betreff>\n\n<E-Mail-Text>\n\nAbsender: ${sender} (innolab)\n${hasSlots ? 'Biete die drei unten genannten Terminvorschläge als Auswahl an. Schlage keinen weiteren oder anderen Termin vor.' : useFixed ? 'Der Termin steht bereits fest – beziehe dich genau auf den unten genannten Termin und bitte um Bestätigung. Schlage keinen abweichenden Termin vor.' : 'Schlage zwei konkrete Termine in den nächsten 7 Werktagen vor.'} Kurz und verbindlich, keine Floskeln.`,
+      followup: `Du schreibst eine Nachfass-E-Mail (Deutsch, Sie-Form, max. 90 Wörter) zu einem KI-Readiness-Sprint. Ausgabeformat exakt:\nBetreff: <Betreff>\n\n<E-Mail-Text>\n\nAbsender: ${sender} (innolab)\nGreife den bisherigen Kontakt auf, sei nicht aufdringlich, biete einen klaren nächsten Schritt.`,
+      angebot: `Du schreibst eine E-Mail, mit der ein Angebot für einen KI-Readiness-Sprint übermittelt wird (Deutsch, Sie-Form, max. 140 Wörter). Ausgabeformat exakt:\nBetreff: <Betreff>\n\n<E-Mail-Text>\n\nAbsender: ${sender} (innolab)\nFasse Nutzen und Umfang in 2–3 Sätzen zusammen, verweise auf das beigefügte Angebot und schlage einen Termin zum Nachfassen vor. Keine erfundenen Preise oder Zahlen.`,
+      fragebogen: `Du schreibst eine E-Mail, mit der der KI-Readiness-Fragebogen an den Kunden übermittelt wird (Deutsch, Sie-Form, max. 120 Wörter). Ausgabeformat exakt:\nBetreff: <Betreff>\n\n<E-Mail-Text>\n\nAbsender: ${sender} (innolab)\nErkläre kurz den Zweck des Fragebogens (Erfassung des Status quo für die Analyse), bitte um Ausfüllung und nenne einen konkreten Rücklauf-Zeitraum (ca. 5 Werktage). Erfinde keine Links oder Dateinamen – der Fragebogen wird separat bereitgestellt. Kurz und freundlich, keine Floskeln.`,
+    }
+    const instructions = MODES[mode] || MODES.intro
+    const apptNote = hasSlots
+      ? `\nWICHTIG: Der Nutzer hat genau diese Terminvorschläge festgelegt: ${slots.join('; ')}. Nenne in der E-Mail ausschließlich diese Termine (als Auswahl) und schlage keine weiteren oder anderen Termine vor.`
+      : useFixed
+        ? `\nWICHTIG: Der Nutzer hat als Termin für das Qualifizierungsgespräch den ${apptText} festgelegt. Beziehe dich in der Formulierung auf genau diesen Termin; schlage keinen anderen vor.`
+        : ''
+    const prompt = `${instructions}${apptNote}\nPrüfe § 7 UWG: Der Text dient als Entwurf, der Versand erfolgt nur mit Einwilligung.\n\nDATEN:\n${buildContext(target)}`
     return await generate(res, target, prompt, 700)
   } catch (err) {
     return fail(res, err)

@@ -54,6 +54,9 @@ model User {
   taskCollaborations TaskCollaborator[]
   salary            EmployeeSalary?
   payrollEntries    PayrollEntry[]
+  acquisitionAssignments   AcquisitionAssignment[]
+  activitiesDone      Activity[]       @relation("ActivityDoneBy")
+  acquisitionHandovers     AcquisitionHandover[] @relation("AcquisitionHandoverEM")
 }
 
 model Account {
@@ -95,6 +98,7 @@ model Account {
   monitoringKeywords MonitoringKeyword[]
   newsItems          NewsItem[]
   invoices           Invoice[]
+  acquisitionTargets      AcquisitionTarget[]
 }
 
 model Contact {
@@ -304,6 +308,11 @@ model ServiceCatalog {
   createdAt   DateTime @default(now())
   lineItems       ProposalLineItem[]
   aiOpportunities AiOpportunity[]
+  packageServices AcquisitionPackageService[]
+  campaigns       AcquisitionCampaign[]
+  acquisitionTargets AcquisitionTarget[]
+  packageInfos    AcquisitionPackageInfo[]
+  bundleItems     AcquisitionBundleItem[]
 }
 
 model Contract {
@@ -321,21 +330,31 @@ model Contract {
 }
 
 model Activity {
-  id          String   @id @default(cuid())
-  type        String
-  date        DateTime
-  duration    Int?
-  summary     String?
-  nextSteps   String?
-  accountId   String?
-  account     Account? @relation(fields: [accountId], references: [id])
-  dealId      String?
-  deal        Deal?    @relation(fields: [dealId], references: [id])
-  projectId   String?
-  project     Project? @relation(fields: [projectId], references: [id])
-  createdById String?
-  createdBy   User?    @relation(fields: [createdById], references: [id])
-  createdAt   DateTime @default(now())
+  id             String        @id @default(cuid())
+  type           String
+  date           DateTime
+  duration       Int?
+  summary        String?
+  nextSteps      String?
+  accountId      String?
+  account        Account?      @relation(fields: [accountId], references: [id])
+  dealId         String?
+  deal           Deal?         @relation(fields: [dealId], references: [id])
+  projectId      String?
+  project        Project?      @relation(fields: [projectId], references: [id])
+  acquisitionTargetId String?
+  acquisitionTarget   AcquisitionTarget? @relation(fields: [acquisitionTargetId], references: [id])
+  createdById    String?
+  createdBy      User?         @relation(fields: [createdById], references: [id])
+  doneById       String?
+  doneBy         User?         @relation("ActivityDoneBy", fields: [doneById], references: [id])
+  sentiment      String?
+  phaseChange    String?
+  contactName    String?
+  followUpTaskId String?
+  outreachTemplateId String?
+  channel        String?
+  createdAt      DateTime      @default(now())
   participants ActivityParticipant[]
   tasks        Task[]
 }
@@ -371,12 +390,16 @@ model Task {
   project      Project? @relation(fields: [projectId], references: [id])
   activityId   String?
   activity     Activity? @relation(fields: [activityId], references: [id])
+  acquisitionTargetId String?
+  acquisitionTarget   AcquisitionTarget? @relation(fields: [acquisitionTargetId], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   // relation to documents
   documents    Document[]
   checklistItems TaskChecklistItem[]
   collaborators  TaskCollaborator[]
+
+  @@index([acquisitionTargetId])
 }
 
 model Document {
@@ -402,7 +425,11 @@ model Document {
   // link to task (optional)
   taskId       String?
   task         Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  acquisitionTargetId String?
+  acquisitionTarget   AcquisitionTarget? @relation(fields: [acquisitionTargetId], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
+
+  @@index([acquisitionTargetId])
 }
 
 model TaskChecklistItem {
@@ -1102,4 +1129,566 @@ model LlmConfig {
   isActive       Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+// ─── Acquisition-Vertrieb ─────────────────────────────────────────────────────────
+
+model AcquisitionTarget {
+  id                  String    @id @default(cuid())
+  companyName         String
+  location            String?
+  bundesland          String?
+  segment             String
+  priority            String    @default("1")
+  package             String?
+  // Gewählte Dienstleistung (Dienstkatalog) für das Angebot
+  serviceId           String?
+  service             ServiceCatalog? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  numberOfEmployees   Int?
+  sizeCheckedAt       DateTime?
+  status              String    @default("offen")
+  contactSource       String?
+  ponturoRelationship String?
+  contactName         String?
+  contactTitle        String?
+  contactLinkedIn     String?
+  // LinkedIn-Outreach-Tracking: gesendet | angenommen | geantwortet | abgelehnt
+  linkedinStatus      String?
+  linkedinInvitedAt   DateTime?
+  linkedinRepliedAt   DateTime?
+  callAttempts        Int       @default(0)
+  callTrigger         String?
+  emailAllowed        Boolean?
+  handoverDate        DateTime?
+  firstMeetingDate    DateTime?
+  offerPackage        String?
+  offerValue          Float?
+  offerDate           DateTime?
+  bafaDate            DateTime?
+  bafaStatus          String?
+  bafaApprovedAmount  Float?
+  bafaSubmittedAt     DateTime?
+  bafaNotes           String?
+  fundingProgram      String?
+  contactEmail        String?
+  revenue             Float?
+  website             String?
+  wzCode              String?
+  street              String?
+  postalCode          String?
+  emailConsentAt      DateTime?
+  emailConsentSource  String?
+  emailConsentRevokedAt DateTime?
+  callConsentAt       DateTime?
+  callConsentSource   String?
+  privacyNoticeAt     DateTime?
+  privacyNoticeSource String?
+  selfTestScore       Int?
+  selfTestDate        DateTime?
+  selfTestLink        String?
+  decisionDate        DateTime?
+  nextStep            String?
+  nextStepDue         DateTime?
+  fundingAmount       Float?
+  offerValidUntil     DateTime?
+  result              String?
+  lossReason          String?
+  notes               String?
+  stepChecks          Json?
+  // Geführter Akquise-Workflow über die feste App-Pipeline (unabhängig vom status-Feld)
+  // { stage: <stepSlug>, checks: { [status]: { [taskKey]: true } }, values: {} }
+  workflowData        Json?
+  accountId           String?
+  account             Account?  @relation(fields: [accountId], references: [id])
+  campaignId          String?
+  campaign            AcquisitionCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  pipelineId          String?
+  pipeline            AcquisitionPipeline? @relation(fields: [pipelineId], references: [id], onDelete: SetNull)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  assessments         AcquisitionAssessment[]
+  activities          Activity[]
+  assignments         AcquisitionAssignment[]
+  roleRequirements    AcquisitionTargetRole[]
+  offers              AcquisitionOffer[]
+  bafaDocuments       AcquisitionBafaDocument[]
+  handover            AcquisitionHandover?
+  contacts            AcquisitionTargetContact[]
+  tasks               Task[]
+  documents           Document[]
+
+  @@index([campaignId])
+  @@index([pipelineId])
+  @@index([serviceId])
+}
+
+// Kundenspezifische Rollen (manuell je Kunde gepflegt)
+model AcquisitionTargetRole {
+  id             String       @id @default(cuid())
+  acquisitionTargetId String
+  acquisitionTarget   AcquisitionTarget @relation(fields: [acquisitionTargetId], references: [id], onDelete: Cascade)
+  role           String
+  headcount      Int          @default(1)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([acquisitionTargetId, role])
+  @@index([acquisitionTargetId])
+}
+
+model AcquisitionAssignment {
+  id             String       @id @default(cuid())
+  acquisitionTargetId String
+  acquisitionTarget   AcquisitionTarget @relation(fields: [acquisitionTargetId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String
+  createdAt      DateTime     @default(now())
+
+  @@unique([acquisitionTargetId, userId, role])
+  @@index([userId])
+  @@index([acquisitionTargetId])
+}
+
+model AcquisitionBlocklist {
+  id             String   @id @default(cuid())
+  companyName    String
+  normalizedName String
+  reason         String?
+  contactName    String?
+  notes          String?
+  blockedAt      DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([normalizedName])
+}
+
+model AcquisitionAssessment {
+  id               String       @id @default(cuid())
+  acquisitionTargetId   String
+  acquisitionTarget     AcquisitionTarget @relation(fields: [acquisitionTargetId], references: [id], onDelete: Cascade)
+  version          Int          @default(1)
+  totalScore       Float?
+  dataAvailability Float?
+  techStack        Float?
+  processMaturity  Float?
+  aiCompetency     Float?
+  governance       Float?
+  strategy         Float?
+  findings         String?      @db.Text
+  recommendations  String?      @db.Text
+  generatedByAi    Boolean      @default(false)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  useCases         UseCaseCandidate[]
+}
+
+model UseCaseCandidate {
+  id             String           @id @default(cuid())
+  assessmentId   String
+  assessment     AcquisitionAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?          @db.Text
+  priority       String           @default("medium")
+  type           String           @default("implementierung")
+  feasibility    String?
+  estimatedValue Float?
+  basis          String?
+  createdAt      DateTime         @default(now())
+}
+
+// ─── Angebote ────────────────────────────────────────────────────────────────
+
+model AcquisitionOffer {
+  id             String            @id @default(cuid())
+  offerNumber    String            @unique
+  acquisitionTargetId String
+  acquisitionTarget   AcquisitionTarget      @relation(fields: [acquisitionTargetId], references: [id], onDelete: Cascade)
+  package        String?
+  status         String            @default("draft")
+  value          Float             @default(0)
+  validUntil     DateTime?
+  sentAt         DateTime?
+  acceptedAt     DateTime?
+  rejectedAt     DateTime?
+  notes          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  items          AcquisitionOfferItem[]
+
+  @@index([acquisitionTargetId])
+}
+
+model AcquisitionOfferItem {
+  id          String      @id @default(cuid())
+  offerId     String
+  offer       AcquisitionOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  position    Int
+  description String
+  quantity    Float       @default(1)
+  unitPrice   Float       @default(0)
+  total       Float       @default(0)
+
+  @@index([offerId])
+}
+
+model AcquisitionOfferSequence {
+  year       Int @id
+  lastNumber Int @default(0)
+}
+
+// ─── BAFA ────────────────────────────────────────────────────────────────────
+
+model AcquisitionBafaDocument {
+  id             String       @id @default(cuid())
+  acquisitionTargetId String
+  acquisitionTarget   AcquisitionTarget @relation(fields: [acquisitionTargetId], references: [id], onDelete: Cascade)
+  name           String
+  status         String       @default("offen")
+  fileUrl        String?
+  notes          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([acquisitionTargetId])
+}
+
+// ─── Übergabe ────────────────────────────────────────────────────────────────
+
+model AcquisitionHandover {
+  id                String       @id @default(cuid())
+  acquisitionTargetId    String       @unique
+  acquisitionTarget      AcquisitionTarget @relation(fields: [acquisitionTargetId], references: [id], onDelete: Cascade)
+  checklist         Json?
+  kickoffDate       DateTime?
+  firstWorkshopDate DateTime?
+  format            String?
+  participants      String?
+  emUserId          String?
+  emUser            User?        @relation("AcquisitionHandoverEM", fields: [emUserId], references: [id])
+  notes             String?
+  confirmedAt       DateTime?
+  confirmedBy       String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+// ─── Outreach-Vorlagen ───────────────────────────────────────────────────────
+
+model AcquisitionOutreachTemplate {
+  id         String   @id @default(cuid())
+  name       String
+  channel    String   @default("E-Mail") // E-Mail | LinkedIn | Telefon
+  subject    String?
+  body       String   @db.Text
+  notes      String?
+  active     Boolean  @default(true)
+  isDraft    Boolean  @default(false) // KI-generierter Entwurf, noch nicht freigegeben
+  usageCount Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([channel])
+}
+
+// ─── Acquisition-Kontakte ─────────────────────────────────────────────────────────
+
+model AcquisitionTargetContact {
+  id             String       @id @default(cuid())
+  acquisitionTargetId String
+  acquisitionTarget   AcquisitionTarget @relation(fields: [acquisitionTargetId], references: [id], onDelete: Cascade)
+  name           String
+  role           String?
+  email          String?
+  phone          String?
+  linkedin       String?
+  isPrimary      Boolean      @default(false)
+  emailConsentAt DateTime?
+  callConsentAt  DateTime?
+  notes          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([acquisitionTargetId])
+}
+
+// ─── Markt & Planung ─────────────────────────────────────────────────────────
+
+model AcquisitionRegion {
+  id         String   @id @default(cuid())
+  bundesland String   @unique
+  priority   Int      @default(3)
+  note       String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model AcquisitionWzMapping {
+  id        String   @id @default(cuid())
+  wzCode    String   @unique
+  segment   String
+  priority  Int      @default(3)
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AcquisitionPackageInfo {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  price       Float    @default(0)
+  description String?
+  active      Boolean  @default(true)
+  // Dauer des Pakets (Wert + Einheit: day/week/month)
+  duration      Int?
+  durationUnit  String   @default("day")
+  // Zugehörige Dienstleistung, für die dieses Paket definiert ist
+  serviceId   String?
+  service     ServiceCatalog? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  services    AcquisitionPackageService[]
+  roles       AcquisitionPackageRole[]
+  bundleItems AcquisitionBundleItem[]
+
+  @@index([serviceId])
+}
+
+// Berater-Rollen, die in einem Paket enthalten sind – mit Umfang (Headcount)
+model AcquisitionPackageRole {
+  id          String               @id @default(cuid())
+  package     String
+  packageInfo AcquisitionPackageInfo @relation(fields: [package], references: [key], onDelete: Cascade)
+  role        String
+  label       String?
+  headcount   Int                  @default(1)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@unique([package, role])
+  @@index([package])
+}
+
+// Leistungen, die in einem Paket enthalten sind – mit Umfang (Menge)
+model AcquisitionPackageService {
+  id          String            @id @default(cuid())
+  package     String
+  packageInfo AcquisitionPackageInfo @relation(fields: [package], references: [key], onDelete: Cascade)
+  serviceId   String
+  service     ServiceCatalog    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  quantity    Int               @default(1)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([package, serviceId])
+  @@index([package])
+}
+
+// Paket (dienstleistungsübergreifend): kombiniert mehrere Leistungen, je mit
+// einem gewählten Umfang (Umfang-Vorlage = AcquisitionPackageInfo).
+model AcquisitionBundle {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  items       AcquisitionBundleItem[]
+}
+
+model AcquisitionBundleItem {
+  id          String               @id @default(cuid())
+  bundle      String
+  bundleInfo  AcquisitionBundle    @relation(fields: [bundle], references: [key], onDelete: Cascade)
+  serviceId   String
+  service     ServiceCatalog       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  umfangKey   String
+  umfang      AcquisitionPackageInfo @relation(fields: [umfangKey], references: [key], onDelete: Cascade)
+  quantity    Int                  @default(1)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@unique([bundle, serviceId, umfangKey])
+  @@index([bundle])
+}
+
+model AcquisitionSegment {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// ─── Einstellungen (Singleton) ───────────────────────────────────────────────
+
+model AcquisitionSetting {
+  id                String    @id @default("singleton")
+  linkedinQuota     Int       @default(75)
+  callsQuota        Int       @default(100)
+  hoursPerWeek      Float     @default(8.4)
+  offerValidityDays Int       @default(21)
+  targetFirms       Int       @default(878)
+  teamCapacity      Int       @default(10)
+  revenueTarget     Float     @default(500000)
+  name              String    @default("Akquise")
+  startDate         DateTime?
+  endDate           DateTime?
+  packages          Json?
+  segments          Json?
+  notifications     Json?
+  bafaParams        Json?
+  linkedin          Json?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+// ─── Definierbare Akquise-Pipeline ───────────────────────────────────────────
+
+model AcquisitionPipeline {
+  id          String                          @id @default(cuid())
+  key         String                          @unique
+  name        String
+  description String?
+  active      Boolean                         @default(true)
+  isDefault   Boolean                         @default(false)
+  createdAt   DateTime                        @default(now())
+  updatedAt   DateTime                        @updatedAt
+  stages      AcquisitionPipelineStage[]
+  steps       AcquisitionPipelineStep[]
+  transitions AcquisitionPipelineTransition[]
+  campaigns   AcquisitionCampaign[]
+  customTemplates AcquisitionStepTemplate[] @relation("PipelineCustomTemplates")
+  targets     AcquisitionTarget[]
+}
+
+model AcquisitionPipelineStage {
+  id         String                    @id @default(cuid())
+  pipelineId String
+  pipeline   AcquisitionPipeline       @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  key        String
+  label      String
+  order      Int                       @default(0)
+  color      String?
+  createdAt  DateTime                  @default(now())
+  updatedAt  DateTime                  @updatedAt
+  steps      AcquisitionPipelineStep[]
+
+  @@unique([pipelineId, key])
+  @@index([pipelineId])
+}
+
+model AcquisitionPipelineStep {
+  id             String                   @id @default(cuid())
+  pipelineId     String
+  pipeline       AcquisitionPipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  stageId        String
+  stage          AcquisitionPipelineStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  templateId     String?
+  template       AcquisitionStepTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  status         String
+  slug           String
+  label          String
+  shortLabel     String?
+  order          Int                      @default(0)
+  activityType   String?
+  title          String?
+  description    String?
+  requiredFields Json?
+  guide          Json?
+  exitCriteria   Json?
+  isClosing      Boolean                  @default(false)
+  outcome        String?
+  isWildcard     Boolean                  @default(false)
+  isInTalk       Boolean                  @default(false)
+  isOffer        Boolean                  @default(false)
+  isOfferSent    Boolean                  @default(false)
+  isWon          Boolean                  @default(false)
+  isLost         Boolean                  @default(false)
+  isEarly        Boolean                  @default(false)
+  active         Boolean                  @default(true)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  @@unique([pipelineId, status])
+  @@unique([pipelineId, slug])
+  @@index([pipelineId])
+  @@index([stageId])
+  @@index([templateId])
+}
+
+model AcquisitionPipelineTransition {
+  id         String              @id @default(cuid())
+  pipelineId String
+  pipeline   AcquisitionPipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  fromStatus String
+  toStatus   String
+  createdAt  DateTime            @default(now())
+
+  @@unique([pipelineId, fromStatus, toStatus])
+  @@index([pipelineId])
+}
+
+// ─── Schritt-Bibliothek (wiederverwendbare Standard-/Custom-Schritte) ─────────
+
+model AcquisitionStepTemplate {
+  id              String    @id @default(cuid())
+  key             String    @unique
+  label           String
+  shortLabel      String?
+  activityType    String    @default("Note")
+  title           String?
+  description     String?
+  guide           Json?
+  exitCriteria    Json?
+  requiredFields  Json?
+  isEarly         Boolean   @default(false)
+  isInTalk        Boolean   @default(false)
+  isOffer         Boolean   @default(false)
+  isOfferSent     Boolean   @default(false)
+  isWon           Boolean   @default(false)
+  isLost          Boolean   @default(false)
+  isWildcard      Boolean   @default(false)
+  isClosing       Boolean   @default(false)
+  outcome         String?
+  isStandard      Boolean   @default(true)
+  ownerPipelineId String?
+  ownerPipeline   AcquisitionPipeline? @relation("PipelineCustomTemplates", fields: [ownerPipelineId], references: [id], onDelete: SetNull)
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  steps           AcquisitionPipelineStep[]
+
+  @@index([ownerPipelineId])
+  @@index([isStandard])
+}
+
+// ─── Kampagnen (Workflow + Dienstleistung + Paket) ───────────────────────────
+
+model AcquisitionCampaign {
+  id          String          @id @default(cuid())
+  key         String          @unique
+  name        String
+  description String?
+  pipelineId  String
+  pipeline    AcquisitionPipeline @relation(fields: [pipelineId], references: [id], onDelete: Restrict)
+  serviceId   String?
+  service     ServiceCatalog? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  package     String?
+  startDate   DateTime?
+  endDate     DateTime?
+  active      Boolean         @default(true)
+  isDefault   Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  targets     AcquisitionTarget[]
+
+  @@index([pipelineId])
+  @@index([serviceId])
 }

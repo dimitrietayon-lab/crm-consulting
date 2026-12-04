@@ -1,5 +1,5 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // nothing special needed
+  output: 'standalone',
 }
 export default nextConfig

@@ -3,20 +3,30 @@
 import { useState, useEffect, useCallback } from 'react'
 import { api } from '@/lib/api'
 import toast from 'react-hot-toast'
-import { Shuffle, Check, X, Lightbulb, Plus, Trash2 } from 'lucide-react'
+import { Shuffle, Check, X, Lightbulb, Plus, Trash2, TrendingUp, Building2, Euro, CheckCircle2 } from 'lucide-react'
+import { formatCurrency } from '@/lib/utils'
 
 const SERVICE_TYPES = ['Strategy', 'Regulation', 'IT', 'Risk', 'Audit', 'Finance', 'Operations', 'HR', 'Legal', 'Digital']
 
-const STAGES = ['First Contact', 'Qualified', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost']
+const STAGES = [
+  { value: 'First Contact', label: 'Erstkontakt' },
+  { value: 'Qualified',     label: 'Qualifiziert' },
+  { value: 'Proposal',      label: 'Angebot' },
+  { value: 'Negotiation',   label: 'Verhandlung' },
+  { value: 'Closed Won',    label: 'Gewonnen' },
+  { value: 'Closed Lost',   label: 'Verloren' },
+]
 
 const STAGE_COLORS = {
   'First Contact': 'bg-gray-100 text-gray-700',
   'Qualified':     'bg-blue-100 text-blue-700',
-  'Proposal':      'bg-purple-100 text-purple-700',
+  'Proposal':      'bg-indigo-100 text-indigo-700',
   'Negotiation':   'bg-amber-100 text-amber-700',
   'Closed Won':    'bg-green-100 text-green-700',
   'Closed Lost':   'bg-red-100 text-red-700',
 }
+
+const STAGE_LABEL = Object.fromEntries(STAGES.map((s) => [s.value, s.label]))
 
 const TABS = [
   { id: 'matrix',      label: 'Service-Matrix' },
@@ -81,7 +91,6 @@ function CreateDealModal({ initialAccountId, initialAccountName, initialServiceT
         </div>
 
         <div className="space-y-3">
-          {/* Account */}
           {initialAccountId ? (
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Account</label>
@@ -93,7 +102,7 @@ function CreateDealModal({ initialAccountId, initialAccountName, initialServiceT
               <select
                 value={accountId}
                 onChange={(e) => handleAccountChange(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Account wählen...</option>
                 {allAccounts.map((a) => (
@@ -103,7 +112,6 @@ function CreateDealModal({ initialAccountId, initialAccountName, initialServiceT
             </div>
           )}
 
-          {/* Service Type */}
           {initialServiceType ? (
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Service-Typ</label>
@@ -115,7 +123,7 @@ function CreateDealModal({ initialAccountId, initialAccountName, initialServiceT
               <select
                 value={serviceType}
                 onChange={(e) => handleServiceTypeChange(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Service-Typ wählen...</option>
                 {SERVICE_TYPES.map((st) => (
@@ -130,7 +138,7 @@ function CreateDealModal({ initialAccountId, initialAccountName, initialServiceT
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
@@ -141,7 +149,7 @@ function CreateDealModal({ initialAccountId, initialAccountName, initialServiceT
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder="Optional"
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
@@ -152,7 +160,7 @@ function CreateDealModal({ initialAccountId, initialAccountName, initialServiceT
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
               placeholder="Optional..."
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
             />
           </div>
         </div>
@@ -162,7 +170,7 @@ function CreateDealModal({ initialAccountId, initialAccountName, initialServiceT
           <button
             onClick={handleCreate}
             disabled={saving || !accountId || !serviceType}
-            className="px-4 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50"
+            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50"
           >
             {saving ? 'Speichern...' : 'Deal anlegen'}
           </button>
@@ -192,76 +200,73 @@ function ServiceMatrixTab() {
 
   return (
     <div className="space-y-3">
-    <div className="flex items-center gap-4 text-xs text-gray-500">
-      <span className="flex items-center gap-1.5">
-        <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-green-100 text-green-700"><Check size={11} /></span>
-        Deal vorhanden
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-blue-100 text-blue-700"><Check size={11} /></span>
-        Nur Projekt
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-gray-100 text-gray-300"><X size={10} /></span>
-        Nicht genutzt
-      </span>
-    </div>
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm border border-gray-200 rounded-lg overflow-hidden">
-        <thead>
-          <tr className="bg-gray-50 border-b border-gray-200">
-            <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 sticky left-0 bg-gray-50 border-r border-gray-200">
-              Account
-            </th>
-            {serviceTypes.map((type) => (
-              <th key={type} className="px-3 py-3 text-xs font-semibold text-gray-600 text-center whitespace-nowrap">
-                {type}
+      <div className="flex items-center gap-4 text-xs text-gray-500">
+        <span className="flex items-center gap-1.5">
+          <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-green-100 text-green-700"><Check size={11} /></span>
+          Deal vorhanden
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-blue-100 text-blue-700"><Check size={11} /></span>
+          Nur Projekt
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-gray-100 text-gray-300"><X size={10} /></span>
+          Nicht genutzt
+        </span>
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-gray-200">
+        <table className="w-full text-sm bg-white">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 sticky left-0 bg-gray-50 border-r border-gray-200">
+                Account
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100">
-          {accounts.map((acc) => (
-            <tr key={acc.id} className="hover:bg-gray-50">
-              <td className="px-4 py-3 font-medium text-gray-900 sticky left-0 bg-white border-r border-gray-200 whitespace-nowrap">
-                <div>
+              {serviceTypes.map((type) => (
+                <th key={type} className="px-3 py-3 text-xs font-semibold text-gray-600 text-center whitespace-nowrap">
+                  {type}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {accounts.map((acc) => (
+              <tr key={acc.id} className="hover:bg-gray-50">
+                <td className="px-4 py-3 font-medium text-gray-900 sticky left-0 bg-white border-r border-gray-200 whitespace-nowrap">
                   <span>{acc.companyName}</span>
                   <span className="ml-2 text-xs text-gray-400">{acc.institutionType}</span>
-                </div>
-              </td>
-              {serviceTypes.map((type) => {
-                const deals    = acc.dealCounts?.[type] || 0
-                const projects = acc.projectCounts?.[type] || 0
-                const used     = acc.usedTypes.includes(type)
-                const parts    = []
-                if (deals)    parts.push(`${deals} Deal(s)`)
-                if (projects) parts.push(`${projects} Projekt(e)`)
-                const tooltip  = used ? parts.join(', ') : 'Nicht genutzt'
-                // color: both=green, project-only=blue, deal-only=green
-                const cellCls  = !used
-                  ? 'bg-gray-100 text-gray-300'
-                  : projects && !deals
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'bg-green-100 text-green-700'
-                return (
-                  <td key={type} className="px-3 py-3 text-center">
-                    <div
-                      title={tooltip}
-                      className={`inline-flex items-center justify-center w-8 h-8 rounded-md text-sm font-medium cursor-default ${cellCls}`}
-                    >
-                      {used ? <Check size={14} /> : <X size={12} />}
-                    </div>
-                    {used && (deals + projects) > 1 && (
-                      <div className="text-xs text-gray-400 mt-0.5">{deals + projects}</div>
-                    )}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+                </td>
+                {serviceTypes.map((type) => {
+                  const deals    = acc.dealCounts?.[type] || 0
+                  const projects = acc.projectCounts?.[type] || 0
+                  const used     = acc.usedTypes.includes(type)
+                  const parts    = []
+                  if (deals)    parts.push(`${deals} Deal(s)`)
+                  if (projects) parts.push(`${projects} Projekt(e)`)
+                  const tooltip = used ? parts.join(', ') : 'Nicht genutzt'
+                  const cellCls = !used
+                    ? 'bg-gray-100 text-gray-300'
+                    : projects && !deals
+                      ? 'bg-blue-100 text-blue-700'
+                      : 'bg-green-100 text-green-700'
+                  return (
+                    <td key={type} className="px-3 py-3 text-center">
+                      <div
+                        title={tooltip}
+                        className={`inline-flex items-center justify-center w-8 h-8 rounded-md text-sm font-medium cursor-default ${cellCls}`}
+                      >
+                        {used ? <Check size={14} /> : <X size={12} />}
+                      </div>
+                      {used && (deals + projects) > 1 && (
+                        <div className="text-xs text-gray-400 mt-0.5">{deals + projects}</div>
+                      )}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -293,7 +298,7 @@ function WhiteSpaceTab({ allAccounts, onDealCreated }) {
         />
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         <p className="text-sm text-gray-500">
           {accounts.length} Accounts mit weniger als 3 genutzten Service-Typen — klicken Sie auf einen fehlenden Service um einen Deal anzulegen
         </p>
@@ -301,13 +306,13 @@ function WhiteSpaceTab({ allAccounts, onDealCreated }) {
         {accounts.length === 0 ? (
           <div className="py-12 text-center text-gray-400">Alle Accounts nutzen 3+ Services — kein White Space erkannt</div>
         ) : (
-          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider">Account</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider">Genutzte Services</th>
-                  <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider">Fehlende Services (klicken zum Anlegen)</th>
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider">Fehlende Services</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -322,9 +327,7 @@ function WhiteSpaceTab({ allAccounts, onDealCreated }) {
                         {acc.usedTypes.length === 0 ? (
                           <span className="text-xs text-gray-400">Keine</span>
                         ) : acc.usedTypes.map((t) => (
-                          <span key={t} className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                            {t}
-                          </span>
+                          <span key={t} className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">{t}</span>
                         ))}
                       </div>
                     </td>
@@ -334,10 +337,9 @@ function WhiteSpaceTab({ allAccounts, onDealCreated }) {
                           <button
                             key={t}
                             onClick={() => setModal({ initialAccountId: acc.id, initialAccountName: acc.companyName, initialServiceType: t })}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500 hover:bg-emerald-50 hover:text-emerald-700 border border-transparent hover:border-emerald-200 transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-500 hover:bg-blue-50 hover:text-blue-700 border border-transparent hover:border-blue-200 transition-colors"
                           >
-                            <Plus size={10} />
-                            {t}
+                            <Plus size={10} /> {t}
                           </button>
                         ))}
                         {acc.missingTypes.length > 5 && (
@@ -356,7 +358,7 @@ function WhiteSpaceTab({ allAccounts, onDealCreated }) {
   )
 }
 
-// ─── Suggestions ─────────────────────────────────────────────────────────────
+// ─── Vorschläge ───────────────────────────────────────────────────────────────
 
 function SuggestionsTab({ allAccounts, onDealCreated }) {
   const [accounts, setAccounts]       = useState([])
@@ -402,12 +404,12 @@ function SuggestionsTab({ allAccounts, onDealCreated }) {
       )}
 
       <div className="space-y-3">
-        <p className="text-sm text-gray-500">Klicken Sie auf einen Account, um personalisierte Service-Empfehlungen zu erhalten</p>
+        <p className="text-sm text-gray-500">Klicken Sie auf einen Account um personalisierte Service-Empfehlungen zu erhalten</p>
         {accounts.map((acc) => {
           const sugg      = suggestions[acc.id]
           const isLoading = loadingSugg[acc.id]
           return (
-            <div key={acc.id} className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+            <div key={acc.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
               <button
                 className="w-full flex items-center justify-between px-4 py-3 hover:bg-gray-50 text-left"
                 onClick={() => loadSuggestions(acc.id)}
@@ -439,15 +441,10 @@ function SuggestionsTab({ allAccounts, onDealCreated }) {
                             <span className="text-sm font-medium text-amber-800">{s.serviceType}</span>
                             <span className="text-xs text-amber-500">({s.peerCount} Peers)</span>
                             <button
-                              onClick={() => setModal({
-                                initialAccountId: acc.id,
-                                initialAccountName: acc.companyName,
-                                initialServiceType: s.serviceType,
-                              })}
-                              className="flex items-center gap-1 px-2 py-0.5 bg-emerald-600 text-white text-xs rounded hover:bg-emerald-700 transition-colors"
+                              onClick={() => setModal({ initialAccountId: acc.id, initialAccountName: acc.companyName, initialServiceType: s.serviceType })}
+                              className="flex items-center gap-1 px-2 py-0.5 bg-blue-600 text-white text-xs rounded hover:bg-blue-700 transition-colors"
                             >
-                              <Plus size={10} />
-                              Deal
+                              <Plus size={10} /> Deal
                             </button>
                           </div>
                         ))}
@@ -464,31 +461,37 @@ function SuggestionsTab({ allAccounts, onDealCreated }) {
   )
 }
 
-// ─── Pipeline Tab ─────────────────────────────────────────────────────────────
+// ─── Pipeline ─────────────────────────────────────────────────────────────────
 
-function PipelineTab({ allAccounts }) {
-  const [deals, setDeals]       = useState([])
-  const [loading, setLoading]   = useState(true)
-  const [modal, setModal]       = useState(null)
+function PipelineTab({ allAccounts, onStatsChange }) {
+  const [deals, setDeals]           = useState([])
+  const [loading, setLoading]       = useState(true)
+  const [modal, setModal]           = useState(null)
   const [deletingId, setDeletingId] = useState(null)
 
   const loadDeals = useCallback(async () => {
     try {
       const data = await api.get('/cross-selling/pipeline')
-      setDeals(Array.isArray(data) ? data : [])
+      const list = Array.isArray(data) ? data : []
+      setDeals(list)
+      onStatsChange?.(list)
     } catch {
       toast.error('Fehler beim Laden der Pipeline')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [onStatsChange])
 
   useEffect(() => { loadDeals() }, [loadDeals])
 
   async function updateStage(dealId, stage) {
     try {
       await api.patch(`/cross-selling/pipeline/${dealId}`, { stage })
-      setDeals((prev) => prev.map((d) => d.id === dealId ? { ...d, stage } : d))
+      setDeals((prev) => {
+        const next = prev.map((d) => d.id === dealId ? { ...d, stage } : d)
+        onStatsChange?.(next)
+        return next
+      })
     } catch {
       toast.error('Fehler beim Aktualisieren')
     }
@@ -497,7 +500,11 @@ function PipelineTab({ allAccounts }) {
   async function confirmDelete(dealId) {
     try {
       await api.delete(`/cross-selling/pipeline/${dealId}`)
-      setDeals((prev) => prev.filter((d) => d.id !== dealId))
+      setDeals((prev) => {
+        const next = prev.filter((d) => d.id !== dealId)
+        onStatsChange?.(next)
+        return next
+      })
       setDeletingId(null)
       toast.success('Deal gelöscht')
     } catch {
@@ -506,7 +513,11 @@ function PipelineTab({ allAccounts }) {
   }
 
   function handleDealCreated(deal) {
-    setDeals((prev) => [deal, ...prev])
+    setDeals((prev) => {
+      const next = [deal, ...prev]
+      onStatsChange?.(next)
+      return next
+    })
     setModal(null)
   }
 
@@ -522,26 +533,25 @@ function PipelineTab({ allAccounts }) {
         />
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-sm text-gray-500">{deals.length} Cross-Selling Deal{deals.length !== 1 ? 's' : ''} in der Pipeline</p>
           <button
             onClick={() => setModal({})}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
           >
-            <Plus size={15} />
-            Neuer Deal
+            <Plus size={15} /> Neuer Deal
           </button>
         </div>
 
         {deals.length === 0 ? (
-          <div className="py-16 text-center">
+          <div className="py-16 text-center bg-white rounded-xl border border-gray-200">
             <Shuffle size={40} className="text-gray-200 mx-auto mb-3" />
             <p className="text-sm text-gray-400">Noch keine Cross-Selling Deals</p>
-            <p className="text-xs text-gray-300 mt-1">Erstellen Sie Deals über die Vorschläge, den White Space Tab oder "Neuer Deal"</p>
+            <p className="text-xs text-gray-300 mt-1">Erstellen Sie Deals über die Vorschläge, den White-Space-Tab oder „Neuer Deal"</p>
           </div>
         ) : (
-          <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
@@ -561,7 +571,7 @@ function PipelineTab({ allAccounts }) {
                       <p className="text-xs text-gray-400">{deal.account?.institutionType}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
                         {deal.serviceType || '—'}
                       </span>
                     </td>
@@ -569,33 +579,23 @@ function PipelineTab({ allAccounts }) {
                       <select
                         value={deal.stage}
                         onChange={(e) => updateStage(deal.id, e.target.value)}
-                        className={`px-2 py-1 rounded text-xs font-medium cursor-pointer border-0 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${STAGE_COLORS[deal.stage] || 'bg-gray-100 text-gray-700'}`}
+                        className={`px-2 py-1 rounded text-xs font-medium cursor-pointer border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 ${STAGE_COLORS[deal.stage] || 'bg-gray-100 text-gray-700'}`}
                       >
-                        {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
+                        {STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                       </select>
                     </td>
                     <td className="px-4 py-3 text-right text-gray-700 whitespace-nowrap">
-                      {deal.value != null ? `${Number(deal.value).toLocaleString('de-DE')} €` : '—'}
+                      {deal.value != null ? formatCurrency(deal.value) : '—'}
                     </td>
                     <td className="px-4 py-3 text-gray-500 max-w-[200px] truncate text-xs">{deal.title}</td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       {deletingId === deal.id ? (
                         <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => confirmDelete(deal.id)}
-                            className="text-xs font-medium text-red-600 hover:underline"
-                          >Löschen</button>
-                          <button
-                            onClick={() => setDeletingId(null)}
-                            className="text-xs text-gray-400 hover:underline"
-                          >Abbrechen</button>
+                          <button onClick={() => confirmDelete(deal.id)} className="text-xs font-medium text-red-600 hover:underline">Löschen</button>
+                          <button onClick={() => setDeletingId(null)} className="text-xs text-gray-400 hover:underline">Abbrechen</button>
                         </div>
                       ) : (
-                        <button
-                          onClick={() => setDeletingId(deal.id)}
-                          className="text-gray-300 hover:text-red-500 transition-colors"
-                          title="Löschen"
-                        >
+                        <button onClick={() => setDeletingId(deal.id)} className="text-gray-300 hover:text-red-500 transition-colors" title="Löschen">
                           <Trash2 size={14} />
                         </button>
                       )}
@@ -614,9 +614,10 @@ function PipelineTab({ allAccounts }) {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export default function CrossSellingPage() {
-  const [activeTab, setActiveTab]   = useState('matrix')
+  const [activeTab, setActiveTab]     = useState('matrix')
   const [allAccounts, setAllAccounts] = useState([])
   const [pipelineKey, setPipelineKey] = useState(0)
+  const [pipelineDeals, setPipelineDeals] = useState([])
 
   useEffect(() => {
     api.get('/accounts')
@@ -625,24 +626,50 @@ export default function CrossSellingPage() {
         setAllAccounts(Array.isArray(accs) ? accs : [])
       })
       .catch(() => {})
+    api.get('/cross-selling/pipeline')
+      .then((data) => setPipelineDeals(Array.isArray(data) ? data : []))
+      .catch(() => {})
   }, [])
 
-  function onDealCreated() {
-    setPipelineKey((k) => k + 1)
-  }
+  function onDealCreated() { setPipelineKey((k) => k + 1) }
+
+  const wonDeals      = pipelineDeals.filter((d) => d.stage === 'Closed Won')
+  const activeDeals   = pipelineDeals.filter((d) => !['Closed Won', 'Closed Lost'].includes(d.stage))
+  const pipelineValue = activeDeals.reduce((s, d) => s + (d.value || 0), 0)
+  const wonValue      = wonDeals.reduce((s, d) => s + (d.value || 0), 0)
+
+  const kpis = [
+    { label: 'Accounts',       value: allAccounts.length,      icon: Building2,   color: 'text-gray-700',   bg: 'bg-gray-50' },
+    { label: 'Aktive Deals',   value: activeDeals.length,      icon: TrendingUp,  color: 'text-blue-700',   bg: 'bg-blue-50' },
+    { label: 'Pipeline-Wert',  value: formatCurrency(pipelineValue), icon: Euro,  color: 'text-indigo-700', bg: 'bg-indigo-50' },
+    { label: 'Gewonnen',       value: formatCurrency(wonValue), icon: CheckCircle2,color: 'text-green-700',  bg: 'bg-green-50' },
+  ]
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 bg-emerald-600 rounded-lg flex items-center justify-center">
-          <Shuffle size={20} className="text-white" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Cross-Selling</h1>
-          <p className="text-sm text-gray-500">Service-Nutzung, White-Space-Analyse & Empfehlungen</p>
-        </div>
+    <div className="space-y-4">
+
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Cross-Selling</h1>
+        <p className="text-sm text-gray-500">Service-Nutzung, White-Space-Analyse &amp; Empfehlungen</p>
       </div>
 
+      {/* KPIs */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {kpis.map(({ label, value, icon: Icon, color, bg }) => (
+          <div key={label} className="bg-white rounded-lg border border-gray-200 p-3 flex items-center gap-2">
+            <div className={`flex items-center justify-center w-8 h-8 rounded-lg ${bg} shrink-0`}>
+              <Icon className={`w-4 h-4 ${color}`} />
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">{label}</p>
+              <p className={`text-base font-bold ${color}`}>{value}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Tabs */}
       <div className="flex gap-1 bg-gray-100 rounded-lg p-1 w-fit">
         {TABS.map((tab) => (
           <button
@@ -657,10 +684,17 @@ export default function CrossSellingPage() {
         ))}
       </div>
 
+      {/* Tab Content */}
       {activeTab === 'matrix'      && <ServiceMatrixTab />}
       {activeTab === 'whitespace'  && <WhiteSpaceTab allAccounts={allAccounts} onDealCreated={onDealCreated} />}
       {activeTab === 'suggestions' && <SuggestionsTab allAccounts={allAccounts} onDealCreated={onDealCreated} />}
-      {activeTab === 'pipeline'    && <PipelineTab key={pipelineKey} allAccounts={allAccounts} />}
+      {activeTab === 'pipeline'    && (
+        <PipelineTab
+          key={pipelineKey}
+          allAccounts={allAccounts}
+          onStatsChange={setPipelineDeals}
+        />
+      )}
     </div>
   )
 }

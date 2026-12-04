@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import MergedTabs from '@/components/ui/MergedTabs'
+import SprintOffersPage from '../akquise/offers/page'
 import { toast } from 'react-hot-toast'
 import {
   Plus,
@@ -72,7 +74,18 @@ function StatusStepper({ currentStatus }) {
   )
 }
 
-export default function ProposalsPage() {
+export default function ProposalsMergedPage() {
+  return (
+    <MergedTabs
+      crmLabel="Angebote"
+      akquiseLabel="Akquise-Angebote"
+      Primary={ProposalsPage}
+      Secondary={SprintOffersPage}
+    />
+  )
+}
+
+function ProposalsPage() {
   const router = useRouter()
   const [proposals, setProposals] = useState([])
   const [loading, setLoading] = useState(true)
@@ -128,7 +141,7 @@ export default function ProposalsPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-6 max-w-7xl mx-auto group-data-[collapsed=true]/sidebar:max-w-none">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>

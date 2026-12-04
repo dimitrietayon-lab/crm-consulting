@@ -6,21 +6,22 @@ import toast from 'react-hot-toast'
 import {
   Newspaper, ExternalLink, Plus, X, Globe, Bot,
   ChevronDown, ChevronUp, Search, Tag, Clock, Languages, Layers,
+  TrendingUp, AlertTriangle, Minus, SlidersHorizontal, Sparkles,
 } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SENTIMENT_CONFIG = {
-  opportunity: { label: 'Chance',  bg: 'bg-green-100 text-green-800', dot: 'bg-green-500', border: 'border-green-300' },
-  risk:        { label: 'Risiko',  bg: 'bg-red-100 text-red-800',     dot: 'bg-red-500',   border: 'border-red-300'   },
-  neutral:     { label: 'Neutral', bg: 'bg-gray-100 text-gray-600',   dot: 'bg-gray-400',  border: 'border-gray-300'  },
+  opportunity: { label: 'Chance',  bg: 'bg-green-100 text-green-800', dot: 'bg-green-500', border: 'border-green-200', icon: TrendingUp,     iconColor: 'text-green-600', kpiBg: 'bg-green-50' },
+  risk:        { label: 'Risiko',  bg: 'bg-red-100 text-red-800',     dot: 'bg-red-500',   border: 'border-red-200',   icon: AlertTriangle,  iconColor: 'text-red-600',   kpiBg: 'bg-red-50'   },
+  neutral:     { label: 'Neutral', bg: 'bg-gray-100 text-gray-600',   dot: 'bg-gray-400',  border: 'border-gray-200',  icon: Minus,          iconColor: 'text-gray-500',  kpiBg: 'bg-gray-50'  },
 }
 
 const TIME_RANGES = [
   { value: 'day',    label: 'Heute'           },
-  { value: 'week',   label: 'Letzte Woche'    },
-  { value: 'month',  label: 'Letzter Monat'   },
+  { value: 'week',   label: 'Diese Woche'     },
+  { value: 'month',  label: 'Dieser Monat'    },
   { value: 'custom', label: 'Eigener Zeitraum' },
 ]
 
@@ -96,7 +97,7 @@ function AccountDropdown({ accounts, value, onChange }) {
       ? 'Alle Accounts'
       : value.length === 1
       ? accounts.find((a) => a.id === value[0])?.companyName || '1 Account'
-      : `${value.length} Accounts ausgewählt`
+      : `${value.length} Accounts`
 
   function toggle(id) {
     onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])
@@ -106,31 +107,20 @@ function AccountDropdown({ accounts, value, onChange }) {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm hover:border-gray-400 transition-colors min-w-48"
+        className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm hover:border-gray-400 transition-colors min-w-44"
       >
         <span className="flex-1 text-left text-gray-700">{label}</span>
         <ChevronDown size={14} className={`text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-
       {open && (
         <div className="absolute z-30 mt-1 left-0 bg-white border border-gray-200 rounded-lg shadow-lg w-64 max-h-72 overflow-y-auto">
           <label className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-gray-50 cursor-pointer border-b border-gray-100">
-            <input
-              type="checkbox"
-              checked={value.length === 0}
-              onChange={() => onChange([])}
-              className="rounded"
-            />
+            <input type="checkbox" checked={value.length === 0} onChange={() => onChange([])} className="rounded" />
             <span className="text-sm font-medium text-gray-700">Alle Accounts</span>
           </label>
           {accounts.map((a) => (
             <label key={a.id} className="flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={value.includes(a.id)}
-                onChange={() => toggle(a.id)}
-                className="rounded"
-              />
+              <input type="checkbox" checked={value.includes(a.id)} onChange={() => toggle(a.id)} className="rounded" />
               <span className="text-sm text-gray-700">{a.companyName}</span>
             </label>
           ))}
@@ -155,26 +145,15 @@ function TopicChip({ topic, selected, onToggle }) {
   )
 }
 
-function KeywordTag({ keyword, onRemove }) {
-  return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-medium">
-      {keyword}
-      <button onClick={() => onRemove(keyword)} className="hover:opacity-70 ml-0.5">
-        <X size={10} />
-      </button>
-    </span>
-  )
-}
-
 function SearchPanel({ accounts, onSearch, running }) {
-  const [accountIds,     setAccountIds]     = useState([])
-  const [timeRange,      setTimeRange]       = useState('week')
-  const [dateFrom,       setDateFrom]        = useState('')
-  const [dateTo,         setDateTo]          = useState('')
-  const [language,       setLanguage]        = useState('de')
-  const [topics,         setTopics]          = useState([])
-  const [customKeywords, setCustomKeywords]  = useState([])
-  const [kwInput,        setKwInput]         = useState('')
+  const [accountIds,     setAccountIds]    = useState([])
+  const [timeRange,      setTimeRange]     = useState('week')
+  const [dateFrom,       setDateFrom]      = useState('')
+  const [dateTo,         setDateTo]        = useState('')
+  const [language,       setLanguage]      = useState('de')
+  const [topics,         setTopics]        = useState([])
+  const [customKeywords, setCustomKeywords] = useState([])
+  const [kwInput,        setKwInput]       = useState('')
 
   function toggleTopic(id) {
     setTopics((prev) => prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id])
@@ -201,13 +180,13 @@ function SearchPanel({ accounts, onSearch, running }) {
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="px-5 py-4 border-b border-gray-100 bg-gray-50 flex items-center gap-2">
-        <Search size={15} className="text-gray-400" />
+      <div className="px-5 py-3.5 border-b border-gray-100 flex items-center gap-2">
+        <SlidersHorizontal size={15} className="text-gray-400" />
         <span className="text-sm font-semibold text-gray-700">Suchkonfiguration</span>
       </div>
 
       <div className="p-5 space-y-5">
-        {/* Row 1: Accounts + Time range */}
+        {/* Row 1: Accounts + Time + Language */}
         <div className="flex flex-wrap gap-6">
           <div className="space-y-1.5">
             <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 uppercase tracking-wide">
@@ -261,10 +240,7 @@ function SearchPanel({ accounts, onSearch, running }) {
               <TopicChip key={t.id} topic={t} selected={topics.includes(t.id)} onToggle={toggleTopic} />
             ))}
             {topics.length > 0 && (
-              <button
-                onClick={() => setTopics([])}
-                className="text-xs text-gray-400 hover:text-gray-600 underline"
-              >
+              <button onClick={() => setTopics([])} className="text-xs text-gray-400 hover:text-gray-600 underline">
                 Alle deaktivieren
               </button>
             )}
@@ -296,7 +272,12 @@ function SearchPanel({ accounts, onSearch, running }) {
           {customKeywords.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-1">
               {customKeywords.map((kw) => (
-                <KeywordTag key={kw} keyword={kw} onRemove={(k) => setCustomKeywords((p) => p.filter((x) => x !== k))} />
+                <span key={kw} className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium">
+                  {kw}
+                  <button onClick={() => setCustomKeywords((p) => p.filter((x) => x !== kw))} className="hover:opacity-70 ml-0.5">
+                    <X size={10} />
+                  </button>
+                </span>
               ))}
             </div>
           )}
@@ -305,14 +286,14 @@ function SearchPanel({ accounts, onSearch, running }) {
         {/* CTA */}
         <div className="pt-1 border-t border-gray-100 flex items-center justify-between">
           <p className="text-xs text-gray-400">
-            Sucht via Google News &amp; Bing News · Kein API-Key benötigt
+            Sucht via Google News &amp; Bing News · KI-Klassifizierung
           </p>
           <button
             onClick={handleSearch}
             disabled={running}
-            className="flex items-center gap-2 px-5 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-medium hover:bg-purple-700 disabled:opacity-50 transition-colors"
+            className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
           >
-            <Bot size={15} className={running ? 'animate-pulse' : ''} />
+            <Sparkles size={15} className={running ? 'animate-pulse' : ''} />
             {running ? 'Suche läuft…' : 'Smart-Suche starten'}
           </button>
         </div>
@@ -321,14 +302,14 @@ function SearchPanel({ accounts, onSearch, running }) {
   )
 }
 
-// ─── Permanent keyword manager ────────────────────────────────────────────────
+// ─── Keyword Manager ──────────────────────────────────────────────────────────
 
 function KeywordManager({ accounts }) {
-  const [keywords,    setKeywords]    = useState([])
-  const [loading,     setLoading]     = useState(true)
-  const [newKeyword,  setNewKeyword]  = useState('')
+  const [keywords,     setKeywords]     = useState([])
+  const [loading,      setLoading]      = useState(true)
+  const [newKeyword,   setNewKeyword]   = useState('')
   const [newAccountId, setNewAccountId] = useState('')
-  const [isGlobal,    setIsGlobal]    = useState(false)
+  const [isGlobal,     setIsGlobal]     = useState(false)
 
   useEffect(() => {
     api.get('/news/keywords').then(setKeywords).catch(() => {}).finally(() => setLoading(false))
@@ -361,8 +342,10 @@ function KeywordManager({ accounts }) {
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-4">
-      <h3 className="text-sm font-semibold text-gray-900">Dauerhafte Monitoring-Keywords</h3>
-      <p className="text-xs text-gray-500">Diese Keywords werden bei jeder Suche automatisch für den jeweiligen Account verwendet.</p>
+      <div>
+        <h3 className="text-sm font-semibold text-gray-900">Dauerhafte Monitoring-Keywords</h3>
+        <p className="text-xs text-gray-500 mt-0.5">Diese Keywords werden bei jeder Suche automatisch für den jeweiligen Account verwendet.</p>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         <input
@@ -405,13 +388,13 @@ function KeywordManager({ accounts }) {
             <span
               key={kw.id}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
-                kw.global ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+                kw.global ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700'
               }`}
             >
               {kw.global && <Globe size={10} />}
               {kw.keyword}
-              {kw.account && <span className="opacity-70">({kw.account.companyName})</span>}
-              <button onClick={() => deleteKeyword(kw.id)} className="hover:opacity-70"><X size={10} /></button>
+              {kw.account && <span className="opacity-60">({kw.account.companyName})</span>}
+              <button onClick={() => deleteKeyword(kw.id)} className="hover:opacity-70 ml-0.5"><X size={10} /></button>
             </span>
           ))}
         </div>
@@ -420,54 +403,90 @@ function KeywordManager({ accounts }) {
   )
 }
 
-// ─── News card ────────────────────────────────────────────────────────────────
+// ─── News Card ────────────────────────────────────────────────────────────────
 
 function NewsCard({ item }) {
   const cfg = SENTIMENT_CONFIG[item.sentiment] || SENTIMENT_CONFIG.neutral
+  const Icon = cfg.icon
+  const date = item.publishedAt ? new Date(item.publishedAt) : (item.fetchedAt ? new Date(item.fetchedAt) : null)
+  const dateStr = date ? date.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : null
+  const timeStr = date ? date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : null
+
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-4 space-y-2 hover:border-gray-300 transition-colors">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 mb-1.5">
-            <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium ${cfg.bg}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-              {cfg.label}
-            </span>
-            {item.account && <span className="text-xs text-gray-500">{item.account.companyName}</span>}
-            {item.source  && <span className="text-xs text-gray-400">{item.source}</span>}
-          </div>
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-medium text-gray-900 hover:text-blue-600 flex items-start gap-1"
-          >
-            {item.title}
-            <ExternalLink size={12} className="mt-0.5 flex-shrink-0 text-gray-400" />
-          </a>
-          {item.summary && <p className="text-xs text-gray-500 mt-1 leading-relaxed">{item.summary}</p>}
-          {item.sentimentReason && <p className="text-xs text-gray-400 mt-0.5 italic">{item.sentimentReason}</p>}
+    <div className={`bg-white rounded-xl border p-4 hover:shadow-sm transition-all group ${cfg.border}`}>
+      <div className="flex items-start gap-3">
+        {/* Sentiment icon */}
+        <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${cfg.kpiBg}`}>
+          <Icon size={15} className={cfg.iconColor} />
         </div>
-        <div className="text-xs text-gray-400 whitespace-nowrap flex-shrink-0">
-          {item.publishedAt ? formatDate(item.publishedAt) : formatDate(item.fetchedAt)}
+
+        {/* Content */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex-1 min-w-0">
+              {/* Meta row */}
+              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium ${cfg.bg}`}>
+                  {cfg.label}
+                </span>
+                {item.account && (
+                  <span className="text-xs font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">
+                    {item.account.companyName}
+                  </span>
+                )}
+                {item.source && (
+                  <span className="text-xs text-gray-400">{item.source}</span>
+                )}
+              </div>
+
+              {/* Title */}
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-semibold text-gray-900 hover:text-blue-600 transition-colors leading-snug flex items-start gap-1.5"
+              >
+                <span>{item.title}</span>
+                <ExternalLink size={12} className="mt-0.5 shrink-0 text-gray-300 group-hover:text-blue-400 transition-colors" />
+              </a>
+
+              {/* Summary */}
+              {item.summary && (
+                <p className="text-xs text-gray-500 mt-1.5 leading-relaxed line-clamp-2">{item.summary}</p>
+              )}
+
+              {/* Sentiment reason */}
+              {item.sentimentReason && (
+                <p className="text-xs text-gray-400 mt-1 italic">KI: {item.sentimentReason}</p>
+              )}
+            </div>
+
+            {/* Date */}
+            {date && (
+              <div className="text-right shrink-0">
+                <p className="text-xs text-gray-500 font-medium">{dateStr}</p>
+                {timeStr && <p className="text-[11px] text-gray-400">{timeStr}</p>}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
-// ─── Main page ────────────────────────────────────────────────────────────────
+// ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function NewsPage() {
-  const [news,          setNews]          = useState([])
-  const [accounts,      setAccounts]      = useState([])
-  const [loading,       setLoading]       = useState(true)
-  const [agentRunning,  setAgentRunning]  = useState(false)
+  const [news,            setNews]            = useState([])
+  const [accounts,        setAccounts]        = useState([])
+  const [loading,         setLoading]         = useState(true)
+  const [agentRunning,    setAgentRunning]    = useState(false)
   const [filterSentiment, setFilterSentiment] = useState('')
   const [filterAccount,   setFilterAccount]   = useState('')
-  const [activeRange,     setActiveRange]     = useState(null) // { from, to, label }
-  const [showKeywords,  setShowKeywords]  = useState(false)
-  const [panelOpen,     setPanelOpen]     = useState(true)
+  const [activeRange,     setActiveRange]     = useState(null)
+  const [showKeywords,    setShowKeywords]    = useState(false)
+  const [panelOpen,       setPanelOpen]       = useState(true)
 
   useEffect(() => {
     Promise.all([
@@ -523,58 +542,91 @@ export default function NewsPage() {
   }
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="space-y-5">
+
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-sky-600 rounded-lg flex items-center justify-center">
-            <Newspaper size={20} className="text-white" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">News & Trigger Monitoring</h1>
-            <p className="text-sm text-gray-500">KI-gestützte Nachrichtenrecherche für Ihre Accounts</p>
-          </div>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">News & Trigger Monitoring</h1>
+          <p className="text-sm text-gray-500 mt-0.5">KI-gestützte Nachrichtenrecherche für Ihre Accounts</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => setShowKeywords(!showKeywords)}
-            className={`px-3 py-2 border rounded-lg text-sm transition-colors ${
-              showKeywords ? 'bg-gray-100 border-gray-300 text-gray-700' : 'border-gray-300 hover:bg-gray-50 text-gray-600'
+            className={`flex items-center gap-1.5 px-3 py-2 border rounded-lg text-sm transition-colors ${
+              showKeywords ? 'bg-blue-50 border-blue-300 text-blue-700' : 'border-gray-300 hover:bg-gray-50 text-gray-600'
             }`}
           >
-            Dauerhafte Keywords
+            <Tag size={14} />
+            Keywords
           </button>
           <button
             onClick={() => setPanelOpen(!panelOpen)}
-            className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 text-gray-600"
+            className={`flex items-center gap-1.5 px-3 py-2 border rounded-lg text-sm transition-colors ${
+              panelOpen ? 'bg-gray-100 border-gray-300 text-gray-700' : 'border-gray-300 hover:bg-gray-50 text-gray-600'
+            }`}
           >
-            <Search size={14} />
-            Suchkonfiguration
+            <SlidersHorizontal size={14} />
+            Suche
             {panelOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
         </div>
       </div>
 
-      {/* Permanent keywords manager */}
+      {/* KPI Cards */}
+      <div className="grid grid-cols-4 gap-3">
+        <div className="bg-white rounded-lg border border-gray-200 p-3 flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
+            <Newspaper size={15} className="text-blue-600" />
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Gesamt</p>
+            <p className="text-lg font-bold text-gray-900">{news.length}</p>
+          </div>
+        </div>
+        {(['opportunity', 'risk', 'neutral']).map((key) => {
+          const cfg = SENTIMENT_CONFIG[key]
+          const Icon = cfg.icon
+          return (
+            <button
+              key={key}
+              onClick={() => setFilterSentiment(filterSentiment === key ? '' : key)}
+              className={`bg-white rounded-lg border p-3 flex items-center gap-3 text-left transition-all hover:shadow-sm ${
+                filterSentiment === key ? `${cfg.border} ring-1 ring-inset ring-current` : 'border-gray-200'
+              }`}
+            >
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${cfg.kpiBg}`}>
+                <Icon size={15} className={cfg.iconColor} />
+              </div>
+              <div>
+                <p className="text-xs text-gray-500">{cfg.label}</p>
+                <p className={`text-lg font-bold ${filterSentiment === key ? cfg.iconColor : 'text-gray-900'}`}>
+                  {counts[key]}
+                </p>
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Keyword Manager */}
       {showKeywords && <KeywordManager accounts={accounts} />}
 
-      {/* Search configuration panel */}
-      {panelOpen && (
-        <SearchPanel accounts={accounts} onSearch={handleSearch} running={agentRunning} />
-      )}
+      {/* Search Panel */}
+      {panelOpen && <SearchPanel accounts={accounts} onSearch={handleSearch} running={agentRunning} />}
 
       {/* Running indicator */}
       {agentRunning && (
-        <div className="flex items-center gap-3 px-4 py-3 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-700">
-          <Bot size={16} className="animate-pulse flex-shrink-0" />
+        <div className="flex items-center gap-3 px-4 py-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
+          <Bot size={16} className="animate-pulse shrink-0" />
           <span>KI-Agent recherchiert und klassifiziert News — dies kann einige Minuten dauern…</span>
         </div>
       )}
 
-      {/* Active date range indicator */}
+      {/* Active date range */}
       {activeRange && (
         <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-700">
-          <Clock size={14} className="flex-shrink-0" />
+          <Clock size={14} className="shrink-0" />
           <span>Zeitraum: <strong>{activeRange.label}</strong> ({fmtDateLabel(activeRange.from)} – {fmtDateLabel(activeRange.to)})</span>
           <button
             onClick={() => setActiveRange(null)}
@@ -585,46 +637,26 @@ export default function NewsPage() {
         </div>
       )}
 
-      {/* Sentiment summary chips */}
+      {/* Filter + results bar */}
       {news.length > 0 && (
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-xs text-gray-400 font-medium">Filter:</span>
-          {Object.entries(counts).map(([key, count]) => {
-            const cfg = SENTIMENT_CONFIG[key]
-            return (
-              <button
-                key={key}
-                onClick={() => setFilterSentiment(filterSentiment === key ? '' : key)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-                  filterSentiment === key
-                    ? cfg.bg + ' border-transparent'
-                    : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-                {cfg.label} ({count})
-              </button>
-            )
-          })}
-
-          {/* Account filter */}
           <select
             value={filterAccount}
             onChange={(e) => setFilterAccount(e.target.value)}
-            className="border border-gray-200 rounded-full px-3 py-1.5 text-xs focus:outline-none bg-white"
+            className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:outline-none bg-white text-gray-700"
           >
             <option value="">Alle Accounts</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.companyName}</option>)}
           </select>
 
-          <span className="text-xs text-gray-400">{filtered.length} Artikel</span>
+          <span className="text-sm text-gray-400">{filtered.length} Artikel</span>
 
           {(filterSentiment || filterAccount) && (
             <button
               onClick={() => { setFilterSentiment(''); setFilterAccount('') }}
-              className="text-xs text-blue-600 hover:underline"
+              className="flex items-center gap-1 text-xs text-blue-600 hover:underline"
             >
-              Zurücksetzen
+              <X size={11} /> Filter zurücksetzen
             </button>
           )}
         </div>
@@ -635,8 +667,10 @@ export default function NewsPage() {
         <div className="py-10 text-center text-gray-400 text-sm">Laden…</div>
       ) : filtered.length === 0 ? (
         <div className="py-16 text-center">
-          <Bot size={40} className="mx-auto text-gray-300 mb-3" />
-          <p className="text-gray-500 font-medium">Noch keine News vorhanden</p>
+          <div className="w-12 h-12 rounded-xl bg-gray-100 flex items-center justify-center mx-auto mb-3">
+            <Bot size={22} className="text-gray-400" />
+          </div>
+          <p className="text-gray-600 font-medium">Noch keine News vorhanden</p>
           <p className="text-gray-400 text-sm mt-1">
             {news.length === 0
               ? 'Konfiguriere die Suche oben und starte die Smart-Suche.'
@@ -644,7 +678,7 @@ export default function NewsPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {filtered.map((item) => (
             <NewsCard key={item.id} item={item} />
           ))}

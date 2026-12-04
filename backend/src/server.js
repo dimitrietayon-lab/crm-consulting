@@ -42,6 +42,20 @@ const teamsRoutes = require('./routes/teams');
 const workflowsRoutes = require('./routes/workflows');
 const notificationsRoutes = require('./routes/notifications');
 const settingsRoutes = require('./routes/settings');
+const acquisitionTargetsRoutes = require('./routes/acquisition-targets');
+const acquisitionAssessmentsRoutes = require('./routes/acquisition-assessments');
+const acquisitionOffersRoutes = require('./routes/acquisition-offers');
+const acquisitionHandoverRoutes = require('./routes/acquisition-handover');
+const acquisitionSettingsRoutes = require('./routes/acquisition-settings');
+const acquisitionOutreachRoutes = require('./routes/acquisition-outreach');
+const acquisitionContactsRoutes = require('./routes/acquisition-contacts');
+const acquisitionMarketRoutes = require('./routes/acquisition-market');
+const acquisitionPipelineRoutes = require('./routes/acquisition-pipeline');
+const acquisitionStepsRoutes = require('./routes/acquisition-steps');
+const acquisitionCampaignsRoutes = require('./routes/acquisition-campaigns');
+const acquisitionAiRoutes = require('./routes/acquisition-ai');
+const acquisitionLinkedInRoutes = require('./routes/acquisition-linkedin');
+const { loadPipelines, loadCampaignIndex } = require('./lib/acquisitionPipeline');
 const { startScheduler } = require('./scheduler');
 const { PrismaClient } = require('@prisma/client');
 const _prisma = new PrismaClient();
@@ -128,6 +142,19 @@ app.use('/api/teams', teamsRoutes);
 app.use('/api/workflows', workflowsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/acquisition', acquisitionTargetsRoutes);
+app.use('/api/acquisition-assessments', acquisitionAssessmentsRoutes);
+app.use('/api/acquisition-offers', acquisitionOffersRoutes);
+app.use('/api/acquisition-handover', acquisitionHandoverRoutes);
+app.use('/api/acquisition-settings', acquisitionSettingsRoutes);
+app.use('/api/acquisition-outreach', acquisitionOutreachRoutes);
+app.use('/api/acquisition-contacts', acquisitionContactsRoutes);
+app.use('/api/acquisition-market', acquisitionMarketRoutes);
+app.use('/api/acquisition-pipeline', acquisitionPipelineRoutes);
+app.use('/api/acquisition-steps', acquisitionStepsRoutes);
+app.use('/api/acquisition-campaigns', acquisitionCampaignsRoutes);
+app.use('/api/acquisition-ai', acquisitionAiRoutes);
+app.use('/api/acquisition-linkedin', acquisitionLinkedInRoutes);
 
 // Health check
 app.get('/health', (req, res) => {
@@ -161,6 +188,8 @@ app.listen(PORT, async () => {
   console.log(`Upload directory: ${uploadPath}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   await cleanupPortalFeatures();
+  await loadPipelines();
+  await loadCampaignIndex();
   startScheduler();
 });
 

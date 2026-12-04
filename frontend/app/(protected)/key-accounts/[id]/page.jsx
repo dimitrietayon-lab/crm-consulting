@@ -18,6 +18,12 @@ import {
   BarChart2,
   ListChecks,
   MessageSquare,
+  Sparkles,
+  AlertTriangle,
+  ShieldCheck,
+  Minus,
+  X,
+  Copy,
 } from 'lucide-react'
 import {
   BarChart,
@@ -33,50 +39,97 @@ import {
 import Modal from '@/components/ui/Modal'
 
 const TABS = [
-  { id: 'goals', label: 'Strategische Ziele', icon: Star },
-  { id: 'stakeholders', label: 'Stakeholder', icon: Users },
-  { id: 'revenue', label: 'Umsatzhistorie', icon: BarChart2 },
-  { id: 'opportunities', label: 'Opportunities', icon: TrendingUp },
-  { id: 'actions', label: 'Aktionsplan', icon: ListChecks },
-  { id: 'nps', label: 'NPS-Historie', icon: MessageSquare },
+  { id: 'goals',        label: 'Strategische Ziele', icon: Star },
+  { id: 'stakeholders', label: 'Stakeholder',         icon: Users },
+  { id: 'revenue',      label: 'Umsatzhistorie',      icon: BarChart2 },
+  { id: 'opportunities',label: 'Opportunities',       icon: TrendingUp },
+  { id: 'actions',      label: 'Aktionsplan',         icon: ListChecks },
+  { id: 'nps',          label: 'NPS-Historie',        icon: MessageSquare },
 ]
 
 const CONTACT_ROLE_COLORS = {
-  Champion: 'bg-green-100 text-green-800',
-  'Decision Maker': 'bg-blue-100 text-blue-800',
-  Blocker: 'bg-red-100 text-red-800',
-  Influencer: 'bg-amber-100 text-amber-800',
-  Sponsor: 'bg-purple-100 text-purple-800',
+  Champion:        'bg-green-100 text-green-800',
+  'Decision Maker':'bg-blue-100 text-blue-800',
+  Blocker:         'bg-red-100 text-red-800',
+  Influencer:      'bg-amber-100 text-amber-800',
+  Sponsor:         'bg-purple-100 text-purple-800',
+}
+
+const CHURN_CONFIG = {
+  high:   { label: 'Hohes Risiko',    icon: AlertTriangle, bg: 'bg-red-50',   border: 'border-red-200',   text: 'text-red-700',   dot: 'bg-red-500'   },
+  medium: { label: 'Mittleres Risiko',icon: Minus,         bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', dot: 'bg-amber-500' },
+  low:    { label: 'Niedriges Risiko',icon: ShieldCheck,   bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', dot: 'bg-green-500' },
+}
+
+// ─── Einfaches Markdown-Rendering ─────────────────────────────────────────────
+function MarkdownBriefing({ text }) {
+  const lines = text.split('\n')
+  return (
+    <div className="space-y-1 text-sm text-gray-800 leading-relaxed">
+      {lines.map((line, i) => {
+        if (line.startsWith('## ')) {
+          return (
+            <h3 key={i} className="text-sm font-bold text-gray-900 mt-4 mb-1 first:mt-0">
+              {line.replace(/^## /, '')}
+            </h3>
+          )
+        }
+        if (line.startsWith('- ')) {
+          return (
+            <div key={i} className="flex gap-2 ml-2">
+              <span className="text-gray-400 mt-1 shrink-0">•</span>
+              <span dangerouslySetInnerHTML={{ __html: line.replace(/^- /, '').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>') }} />
+            </div>
+          )
+        }
+        if (line.trim() === '') return <div key={i} className="h-1" />
+        return (
+          <p key={i} dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>') }} />
+        )
+      })}
+    </div>
+  )
 }
 
 export default function KeyAccountDetailPage() {
   const { id } = useParams()
-  const router = useRouter()
+  const router  = useRouter()
 
-  const [account, setAccount] = useState(null)
-  const [plan, setPlan] = useState(null)
-  const [npsHistory, setNpsHistory] = useState([])
-  const [deals, setDeals] = useState([])
-  const [projects, setProjects] = useState([])
-  const [contacts, setContacts] = useState([])
-  const [users, setUsers] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState('goals')
+  const [account,     setAccount]     = useState(null)
+  const [plan,        setPlan]        = useState(null)
+  const [npsHistory,  setNpsHistory]  = useState([])
+  const [deals,       setDeals]       = useState([])
+  const [projects,    setProjects]    = useState([])
+  const [contacts,    setContacts]    = useState([])
+  const [users,       setUsers]       = useState([])
+  const [loading,     setLoading]     = useState(true)
+  const [activeTab,   setActiveTab]   = useState('goals')
+
+  // Churn Risk
+  const [churnRisk,      setChurnRisk]      = useState(null)
+  const [churnLoading,   setChurnLoading]   = useState(false)
+  const [churnExpanded,  setChurnExpanded]  = useState(false)
+
+  // Briefing
+  const [briefingOpen,     setBriefingOpen]     = useState(false)
+  const [briefingText,     setBriefingText]     = useState(null)
+  const [briefingLoading,  setBriefingLoading]  = useState(false)
+  const [briefingDate,     setBriefingDate]     = useState(null)
 
   // Plan edit state
-  const [goals, setGoals] = useState('')
+  const [goals,       setGoals]       = useState('')
   const [positioning, setPositioning] = useState('')
-  const [savingPlan, setSavingPlan] = useState(false)
+  const [savingPlan,  setSavingPlan]  = useState(false)
 
   // Action form
-  const [newAction, setNewAction] = useState({ description: '', ownerId: '', dueDate: '' })
+  const [newAction,    setNewAction]    = useState({ description: '', ownerId: '', dueDate: '' })
   const [addingAction, setAddingAction] = useState(false)
 
   // NPS modal
-  const [npsOpen, setNpsOpen] = useState(false)
-  const [npsScore, setNpsScore] = useState(8)
+  const [npsOpen,    setNpsOpen]    = useState(false)
+  const [npsScore,   setNpsScore]   = useState(8)
   const [npsComment, setNpsComment] = useState('')
-  const [savingNps, setSavingNps] = useState(false)
+  const [savingNps,  setSavingNps]  = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -90,17 +143,17 @@ export default function KeyAccountDetailPage() {
       ])
       const acc = accData?.account || accData
       setAccount(acc)
+      window.__pageTitle = acc?.companyName || null
+      window.dispatchEvent(new CustomEvent('page-title-changed'))
       setPlan(planData)
       setGoals(planData?.strategicGoals || '')
       setPositioning(planData?.ourPositioning || '')
       setNpsHistory(Array.isArray(npsData) ? npsData : [])
       setDeals(dealsData?.deals || dealsData || [])
       setProjects(projectsData?.projects || projectsData || [])
-      // Contacts come nested in account contacts relation
-      const ctcts = acc?.contacts || []
-      setContacts(Array.isArray(ctcts) ? ctcts : [])
+      setContacts(Array.isArray(acc?.contacts) ? acc.contacts : [])
       setUsers(usersData?.users || usersData || [])
-    } catch (err) {
+    } catch {
       toast.error('Fehler beim Laden')
     } finally {
       setLoading(false)
@@ -108,6 +161,33 @@ export default function KeyAccountDetailPage() {
   }, [id])
 
   useEffect(() => { load() }, [load])
+
+  // Churn-Risiko laden nach Account-Load
+  useEffect(() => {
+    if (!account) return
+    setChurnLoading(true)
+    api.get(`/key-accounts/${id}/churn-risk`)
+      .then(setChurnRisk)
+      .catch(() => {})
+      .finally(() => setChurnLoading(false))
+  }, [id, account])
+
+  async function generateBriefing() {
+    setBriefingLoading(true)
+    setBriefingText(null)
+    setBriefingOpen(true)
+    try {
+      const data = await api.post(`/key-accounts/${id}/briefing`, {})
+      setBriefingText(data.briefing)
+      setBriefingDate(data.generatedAt)
+    } catch (err) {
+      const msg = err?.message || 'Fehler beim Generieren'
+      toast.error(msg.includes('KI') ? 'Keine KI-Verbindung konfiguriert' : 'Fehler beim Generieren')
+      setBriefingOpen(false)
+    } finally {
+      setBriefingLoading(false)
+    }
+  }
 
   async function savePlan() {
     setSavingPlan(true)
@@ -129,8 +209,8 @@ export default function KeyAccountDetailPage() {
     try {
       const action = await api.post(`/key-accounts/${id}/plan/actions`, {
         description: newAction.description,
-        ownerId: newAction.ownerId || null,
-        dueDate: newAction.dueDate || null,
+        ownerId:     newAction.ownerId || null,
+        dueDate:     newAction.dueDate || null,
       })
       setPlan((p) => ({ ...p, actions: [...(p.actions || []), action] }))
       setNewAction({ description: '', ownerId: '', dueDate: '' })
@@ -167,7 +247,7 @@ export default function KeyAccountDetailPage() {
     } catch { toast.error('Fehler') } finally { setSavingNps(false) }
   }
 
-  // Build revenue chart data (won deals by year)
+  // Revenue chart data
   const revenueByYear = {}
   for (const deal of deals) {
     if (deal.stage === 'Won' && deal.value) {
@@ -181,20 +261,23 @@ export default function KeyAccountDetailPage() {
 
   if (loading) {
     return (
-      <div className="p-6 flex items-center justify-center py-20">
+      <div className="flex items-center justify-center py-20">
         <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
       </div>
     )
   }
 
   if (!account) {
-    return <div className="p-6 text-gray-500">Account nicht gefunden</div>
+    return <div className="text-gray-500">Account nicht gefunden</div>
   }
 
+  const churnCfg = churnRisk ? CHURN_CONFIG[churnRisk.level] : null
+
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-5">
+
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <button onClick={() => router.push('/key-accounts')} className="p-2 text-gray-400 hover:text-gray-600 rounded-md hover:bg-gray-100">
           <ArrowLeft size={18} />
         </button>
@@ -205,7 +288,65 @@ export default function KeyAccountDetailPage() {
           <h1 className="text-2xl font-bold text-gray-900">{account.companyName}</h1>
           <p className="text-sm text-gray-500">{account.institutionType} · Account-Plan</p>
         </div>
+
+        <div className="ml-auto flex items-center gap-2 flex-wrap">
+          {/* Churn-Risiko Badge */}
+          {churnLoading && (
+            <div className="h-8 w-32 bg-gray-100 rounded-lg animate-pulse" />
+          )}
+          {churnRisk && churnCfg && (
+            <button
+              onClick={() => setChurnExpanded((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${churnCfg.bg} ${churnCfg.border} ${churnCfg.text}`}
+            >
+              <churnCfg.icon size={13} />
+              {churnCfg.label}
+              <span className="ml-1 opacity-60">{churnRisk.score}/100</span>
+            </button>
+          )}
+
+          {/* Briefing Button */}
+          <button
+            onClick={generateBriefing}
+            disabled={briefingLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-lg transition-colors disabled:opacity-50"
+          >
+            <Sparkles size={13} />
+            Meeting-Briefing
+          </button>
+        </div>
       </div>
+
+      {/* Churn-Risiko Detail Panel */}
+      {churnExpanded && churnRisk && churnCfg && (
+        <div className={`rounded-xl border p-4 ${churnCfg.bg} ${churnCfg.border}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-2 flex-1">
+              <div className="flex items-center gap-2">
+                <churnCfg.icon size={15} className={churnCfg.text} />
+                <span className={`text-sm font-semibold ${churnCfg.text}`}>Churn-Risiko: {churnCfg.label}</span>
+              </div>
+
+              {churnRisk.factors.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {churnRisk.factors.map((f, i) => (
+                    <span key={i} className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-white/70 ${churnCfg.text} border ${churnCfg.border}`}>
+                      {f}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {churnRisk.summary && (
+                <p className={`text-sm ${churnCfg.text} opacity-90 leading-relaxed`}>{churnRisk.summary}</p>
+              )}
+            </div>
+            <button onClick={() => setChurnExpanded(false)} className={`${churnCfg.text} opacity-50 hover:opacity-100 mt-0.5`}>
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-1 bg-gray-100 rounded-lg p-1">
@@ -505,8 +646,7 @@ export default function KeyAccountDetailPage() {
             <div className="flex items-center gap-3">
               <input
                 type="range"
-                min={0}
-                max={10}
+                min={0} max={10}
                 value={npsScore}
                 onChange={(e) => setNpsScore(Number(e.target.value))}
                 className="flex-1 accent-blue-600"
@@ -535,6 +675,44 @@ export default function KeyAccountDetailPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Briefing Modal */}
+      <Modal isOpen={briefingOpen} onClose={() => setBriefingOpen(false)} title="Meeting-Briefing">
+        <div className="space-y-4">
+          {briefingLoading ? (
+            <div className="py-10 flex flex-col items-center gap-3">
+              <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+              <p className="text-sm text-gray-500">KI generiert Briefing…</p>
+            </div>
+          ) : briefingText ? (
+            <>
+              <div className="bg-gray-50 rounded-lg border border-gray-200 p-4 max-h-[60vh] overflow-y-auto">
+                <MarkdownBriefing text={briefingText} />
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <p className="text-xs text-gray-400">
+                  Generiert am {briefingDate ? new Date(briefingDate).toLocaleString('de-DE') : '—'}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => { navigator.clipboard.writeText(briefingText); toast.success('Kopiert') }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"
+                  >
+                    <Copy size={12} /> Kopieren
+                  </button>
+                  <button
+                    onClick={generateBriefing}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
+                  >
+                    <Sparkles size={12} /> Neu generieren
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </Modal>
+
     </div>
   )
 }

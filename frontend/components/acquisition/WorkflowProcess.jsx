@@ -67,7 +67,7 @@ const AI_ACTIONS_BY_STEP = {
     { endpoint: 'summary', label: 'Zusammenfassung', Icon: StickyNote },
   ],
   vernetzt: [
-    { endpoint: 'email', mode: 'intro', label: 'Intro-Nachricht', Icon: Mail },
+    // Keine E-Mail-Vorlage: bei „vernetzt" liegt noch keine E-Mail-Einwilligung vor (§ 7 UWG / DSGVO Art. 6).
     { endpoint: 'email', mode: 'linkedin', label: 'LinkedIn-Anfrage', Icon: Linkedin },
     { endpoint: 'nextsteps', label: 'Zugangs-Ideen', Icon: Sparkles },
   ],
@@ -351,9 +351,9 @@ export default function WorkflowProcess({ targetId }) {
   // der Anlage-Schritt ist, startet der erste Klick den Prozess am ersten echten Schritt.
   const onCurrentStep = !!activeStep && !!currentStep && stepKey(activeStep) === stepKey(currentStep)
   const isAtCreation = !!statusStep && isCreationStep(statusStep)
-  const nextAdvance = onCurrentStep && !isAtCreation && currentStep ? nextStep(steps, stepKey(currentStep)) : null
-  const advanceStatus = onCurrentStep ? ((isAtCreation ? currentStep?.status : nextAdvance?.status) || null) : null
-  const advanceTarget = onCurrentStep ? ((isAtCreation ? currentStep : nextAdvance) || null) : null
+  const nextAdvance = !isAtCreation && currentStep ? nextStep(steps, stepKey(currentStep)) : null
+  const advanceStatus = (isAtCreation ? currentStep?.status : nextAdvance?.status) || null
+  const advanceTarget = (isAtCreation ? currentStep : nextAdvance) || null
   const activeStepNo = activeStep ? visibleSteps.findIndex((s) => stepKey(s) === stepKey(activeStep)) + 1 : 0
   const activeStageLabel = activeStep ? (stages.find((s) => s.key === activeStep.stageKey)?.label || '') : ''
   const overall = useMemo(() => {

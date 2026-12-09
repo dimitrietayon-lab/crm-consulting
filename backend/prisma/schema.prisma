@@ -12,6 +12,7 @@ model User {
   email        String   @unique
   name         String
   password     String
+  entraId      String?  @unique
   role         String   @default("consultant")
   portalRoleId String?
   portalRole   PortalRole? @relation(fields: [portalRoleId], references: [id])

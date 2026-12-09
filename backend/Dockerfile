@@ -21,5 +21,5 @@ RUN mkdir -p /app/uploads
 
 EXPOSE 3004
 
-# Migrationen beim Start ausführen, dann Server starten
-CMD ["sh", "-c", "npx prisma migrate deploy && node src/server.js"]
+# Migrationen + Admin-Seed beim Start, dann Server starten
+CMD ["sh", "-c", "npx prisma migrate deploy && node prisma/seed-admin.js && node src/server.js"]

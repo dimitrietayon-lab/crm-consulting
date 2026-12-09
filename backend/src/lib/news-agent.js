@@ -539,4 +539,25 @@ function formatNewsContext(articles) {
   }).join('\n')
 }
 
-module.exports = { runNewsAgent, searchCompanyContext, formatNewsContext }
+// ─── Generic research agent (provider-agnostic) ───────────────────────────────
+
+/**
+ * Runs a tool-calling agent loop for a given prompt using the active LLM config.
+ * The agent can call search_news multiple times to gather web context.
+ * @param {Object} cfg  - LlmConfig row from DB (provider, apiKey, model, …)
+ * @param {string} prompt
+ * @returns {Promise<{finalText: string, collectedArticles: Array}>}
+ */
+async function runResearchAgent(cfg, prompt) {
+  // Use monthly range so queries return recent data
+  _runConfig = { language: 'de', timeRange: 'month' }
+  switch (cfg.provider) {
+    case 'claude':        return runAgentClaude(cfg, prompt)
+    case 'openai':
+    case 'azure_openai':  return runAgentOpenAI(cfg, prompt)
+    case 'gemini':        return runAgentGemini(cfg, prompt)
+    default: throw new Error(`Unbekannter LLM-Provider: ${cfg.provider}`)
+  }
+}
+
+module.exports = { runNewsAgent, searchCompanyContext, formatNewsContext, runResearchAgent }

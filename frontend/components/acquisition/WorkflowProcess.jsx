@@ -72,8 +72,8 @@ const AI_ACTIONS_BY_STEP = {
     { endpoint: 'nextsteps', label: 'Zugangs-Ideen', Icon: Sparkles },
   ],
   kontaktiert: [
-    { endpoint: 'email', mode: 'termin', label: 'Terminanfrage', Icon: Mail },
-    { endpoint: 'email', mode: 'followup', label: 'Nachfassen', Icon: Mail },
+    // Keine E-Mail-Vorlagen: bei Erstkontakt liegt noch keine E-Mail-Einwilligung vor (§ 7 UWG / DSGVO Art. 6).
+    // Erstkontakt erfolgt ausschließlich telefonisch.
     { endpoint: 'nextsteps', label: 'Nächste Schritte', Icon: Sparkles },
   ],
   // Qualifizierung-Phase
@@ -83,7 +83,8 @@ const AI_ACTIONS_BY_STEP = {
     { endpoint: 'nextsteps', label: 'Nächste Schritte', Icon: Sparkles },
   ],
   'qualifizierungsgespraech-durchgefuehrt': [
-    { endpoint: 'summary', label: 'Zusammenfassung', Icon: StickyNote },
+    // 'summary' entfernt: ohne Transkript hat die KI keine Gesprächsgrundlage.
+    // Das Transkript-Upload-Panel (s. u.) liefert stattdessen eine fundierte Zusammenfassung.
     { endpoint: 'usecases', label: 'Use-Case-Ideen', Icon: Sparkles },
     { endpoint: 'nextsteps', label: 'Nächste Schritte', Icon: Sparkles },
   ],
@@ -161,7 +162,8 @@ function showTemplatesForStep(step) {
 }
 
 // Schritte, in denen eine E-Mail direkt (via Outlook/mailto) versendet werden kann.
-const EMAIL_STEPS = new Set(['kontaktiert', 'qualifizierungsgespraech', 'erstgespraech-terminiert', 'fragebogen-geschickt', 'angebot-versendet', 'nachverhandlung'])
+// 'kontaktiert' bewusst ausgeschlossen: beim Erstkontakt liegt noch keine E-Mail-Einwilligung vor (§ 7 UWG).
+const EMAIL_STEPS = new Set(['qualifizierungsgespraech', 'erstgespraech-terminiert', 'fragebogen-geschickt', 'angebot-versendet', 'nachverhandlung'])
 
 // Schritte mit drei Terminvorschlägen (Datum + Uhrzeit) für die KI-Terminanfrage.
 const PROPOSAL_STEPS = new Set(['qualifizierungsgespraech', 'erstgespraech-terminiert', 'nachverhandlung'])
@@ -277,6 +279,10 @@ export default function WorkflowProcess({ targetId }) {
 
   const [researchLoading, setResearchLoading] = useState(false)
   const [researchError, setResearchError] = useState('')
+
+  const [transcript, setTranscript] = useState('')
+  const [transcriptLoading, setTranscriptLoading] = useState(false)
+  const [transcriptError, setTranscriptError] = useState('')
 
   const [actForm, setActForm] = useState({ type: 'Note', date: '', summary: '', nextSteps: '' })
   const [loggingActivity, setLoggingActivity] = useState(false)
@@ -513,6 +519,35 @@ export default function WorkflowProcess({ targetId }) {
     } finally {
       setAiLoading(false)
     }
+  }
+
+  // Transkript-Zusammenfassung für „Qualifizierungsgespräch durchgeführt".
+  async function runTranscript() {
+    if (!transcript.trim()) return
+    setTranscriptLoading(true)
+    setTranscriptError('')
+    setAiText('')
+    setAiError('')
+    try {
+      const res = await api.post('/acquisition-ai/transcript', { targetId, transcript })
+      setAiText(res?.text || '')
+      toast.success('Zusammenfassung erstellt')
+    } catch (err) {
+      const msg = err?.message || 'KI nicht verfügbar'
+      setTranscriptError(msg)
+      toast.error(msg)
+    } finally {
+      setTranscriptLoading(false)
+    }
+  }
+
+  function handleTranscriptFile(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = (ev) => setTranscript(ev.target?.result || '')
+    reader.readAsText(file, 'UTF-8')
+    e.target.value = ''
   }
 
   // KI-Recherche für den Schritt „Unternehmen recherchieren".
@@ -914,6 +949,54 @@ export default function WorkflowProcess({ targetId }) {
                         </button>
                       </div>
                     </div>
+                  )}
+                </div>
+              )}
+
+              {activeStep?.slug === 'qualifizierungsgespraech-durchgefuehrt' && (
+                <div className="mt-4 rounded-lg border border-blue-100 bg-gradient-to-b from-blue-50/60 to-white p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <StickyNote className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold text-gray-900">Gesprächsprotokoll / Transkript</h3>
+                      <p className="text-[11px] text-gray-500">Transkript einfügen oder .txt-Datei hochladen – die KI erstellt daraus eine strukturierte Zusammenfassung.</p>
+                    </div>
+                  </div>
+                  <textarea
+                    value={transcript}
+                    onChange={(e) => setTranscript(e.target.value)}
+                    rows={5}
+                    placeholder="Transkript oder Gesprächsnotizen hier einfügen…"
+                    className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
+                  />
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                      <input type="file" accept=".txt" className="sr-only" onChange={handleTranscriptFile} />
+                      .txt hochladen
+                    </label>
+                    <button
+                      type="button"
+                      onClick={runTranscript}
+                      disabled={transcriptLoading || !transcript.trim()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {transcriptLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      KI zusammenfassen
+                    </button>
+                    {transcript && (
+                      <button
+                        type="button"
+                        onClick={() => { setTranscript(''); setTranscriptError('') }}
+                        className="text-xs text-gray-400 hover:text-gray-600"
+                      >
+                        Leeren
+                      </button>
+                    )}
+                  </div>
+                  {transcriptError && !transcriptLoading && (
+                    <div className="mt-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-800">{transcriptError}</div>
                   )}
                 </div>
               )}

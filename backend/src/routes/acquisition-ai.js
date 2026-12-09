@@ -11,6 +11,7 @@ const { PrismaClient } = require('@prisma/client')
 const { callActiveLlm } = require('../lib/llm')
 const { getPipelineForTarget } = require('../lib/acquisitionPipeline')
 const { aggregateFlagSets } = require('../lib/acquisitionStatuses')
+const { runResearchAgent } = require('../lib/news-agent')
 
 const prisma = new PrismaClient()
 
@@ -145,22 +146,51 @@ function researchToText(d) {
 }
 
 // POST /api/acquisition-ai/research
-// Liefert strukturierte Daten (für die Übernehmen-Buttons) und einen
-// lesbaren Text (Anzeige/Kopieren).
+// Agentic Web-Recherche: Der LLM ruft das search_news-Tool mehrfach auf
+// (Google News + Bing News RSS, kein API-Key nötig) und liefert anschließend
+// strukturiertes JSON (für Übernehmen-Buttons) + lesbaren Text.
 router.post('/research', requireTarget, async (req, res) => {
   try {
     const target = await loadTarget(req.body.targetId)
     if (!target) return res.status(404).json({ error: 'Zielkunde nicht gefunden' })
-    const prompt = `Du bist ein erfahrener B2B-Vertriebsstratege im Bereich KI-Readiness-Beratung. Erstelle auf Basis der Daten ein Recherche-Profil. Deutsch, Sie-Form, keine Floskeln. Erfinde keine Fakten; kennzeichne Annahmen als Hypothese.\n\nAntworte NUR mit einem JSON-Objekt in genau dieser Form:\n{"unternehmensprofil":"2-3 Sätze, was das Unternehmen macht","ansatzpunkte":["möglicher KI-Ansatzpunkt"],"hypothesen":["vermuteter Schmerz/Problem"],"rollen":["passende Entscheider-Rolle"],"pruefen":["was vor der Ansprache verifiziert werden muss (mit Quelle)"],"naechsterSchritt":"ein konkreter nächster Recherche-Schritt"}\nJe Liste höchstens 5 Einträge.\n\nDATEN:\n${buildContext(target)}`
-    let raw
+
+    // Aktive LLM-Verbindung laden (für den Agent-Loop benötigt)
+    const cfg = await prisma.llmConfig.findFirst({ where: { isActive: true } })
+    if (!cfg) return res.status(503).json({ error: 'Keine aktive KI-Verbindung konfiguriert' })
+
+    const branche = target.segment || 'B2B'
+    const prompt = `Du bist ein erfahrener B2B-Vertriebsstratege im Bereich KI-Readiness-Beratung.
+
+Aufgabe: Recherchiere "${target.companyName}" (Branche: ${branche}) gründlich im Web und erstelle ein vollständiges Recherche-Profil.
+
+Führe mindestens 6 gezielte Suchanfragen mit dem search_news-Tool durch – variiere die Suchbegriffe für maximale Abdeckung:
+1. Allgemeine Unternehmensnachrichten ("${target.companyName}")
+2. Strategie, Transformation, KI oder Digitalisierung ("${target.companyName}" KI OR Digitalisierung OR Strategie)
+3. Jahresbericht oder Finanzergebnisse ("${target.companyName}" Jahresbericht OR Ergebnis OR Umsatz)
+4. Aktuelle Branchentrends (${branche} Trends OR Regulierung OR Herausforderungen 2025 OR 2026)
+5. Wettbewerb und Marktumfeld (${branche} Wettbewerb OR Marktanteile OR neue Anbieter)
+6. Weitere spezifische Themen, die sich aus den bisherigen Ergebnissen ergeben
+
+Antworte nach den Suchen NUR mit einem JSON-Objekt ohne Markdown:
+{"unternehmensprofil":"2-3 Sätze: was das Unternehmen macht und was es aktuell bewegt – belegt durch Suchergebnisse","ansatzpunkte":["konkreter KI-Ansatzpunkt mit Bezug zu einer aktuellen Entwicklung"],"hypothesen":["vermuteter Schmerz/Problem – als Hypothese kennzeichnen"],"rollen":["passende Entscheider-Rolle für KI-Readiness-Gespräch"],"pruefen":["was vor der Ansprache noch zu verifizieren ist (Quelle nennen)"],"naechsterSchritt":"ein konkreter, umsetzbarer nächster Recherche- oder Vertriebsschritt"}
+Je Liste höchstens 5 Einträge. Stütze alles auf Suchergebnisse; kennzeichne unbelegte Annahmen als Hypothese.
+
+CRM-STAMMDATEN:
+${buildContext(target)}`
+
+    let raw = ''
+    let articleCount = 0
     try {
-      raw = (await callActiveLlm(prompt, { maxTokens: 1100 })).trim()
+      const { finalText, collectedArticles } = await runResearchAgent(cfg, prompt)
+      raw = finalText.trim()
+      articleCount = collectedArticles.length
     } catch (err) {
       return fail(res, err)
     }
+
     const data = normalizeResearch(parseJsonObject(raw))
     const text = researchToText(data) || raw
-    return res.json({ text, data, targetId: target.id, companyName: target.companyName })
+    return res.json({ text, data, targetId: target.id, companyName: target.companyName, sources: articleCount })
   } catch (err) {
     return fail(res, err)
   }
@@ -239,6 +269,37 @@ router.post('/usecases', requireTarget, async (req, res) => {
     if (!target) return res.status(404).json({ error: 'Zielkunde nicht gefunden' })
     const prompt = `Erstelle 4 bis 6 KI-Use-Cases für diesen Zielkunden (Deutsch). Format: je eine Zeile\n- <Titel> — <Beschreibung> — <erwarteter Nutzen>\nPasse die Vorschläge an Branche und Unternehmensgröße an. Keine erfundenen Zahlen, Nutzen qualitativ beschreiben.\n\nDATEN:\n${buildContext(target)}`
     return await generate(res, target, prompt, 700)
+  } catch (err) {
+    return fail(res, err)
+  }
+})
+
+// POST /api/acquisition-ai/transcript — Transkript eines Qualifizierungsgesprächs zusammenfassen
+router.post('/transcript', requireTarget, async (req, res) => {
+  try {
+    const target = await loadTarget(req.body.targetId)
+    if (!target) return res.status(404).json({ error: 'Zielkunde nicht gefunden' })
+    const transcript = typeof req.body.transcript === 'string'
+      ? req.body.transcript.trim().slice(0, 15000)
+      : ''
+    if (!transcript) return res.status(400).json({ error: 'Kein Transkript übergeben' })
+    const prompt = `Du erhältst ein Gesprächsprotokoll oder Transkript eines Qualifizierungsgesprächs mit einem potenziellen B2B-Kunden. Fasse es strukturiert auf Deutsch zusammen. Gliedere deine Antwort exakt in diese Abschnitte:
+
+**Bedarf:** Was braucht das Unternehmen konkret?
+**Budget:** Gibt es Hinweise auf das Budget oder die Investitionsbereitschaft?
+**Zeitrahmen:** Wann soll eine Lösung stehen?
+**Entscheider:** Wer trifft die Entscheidung?
+**Schmerzpunkte:** Was sind die größten aktuellen Probleme?
+**Nächste Schritte:** Was wurde konkret vereinbart?
+
+Halte dich ausschließlich an den Inhalt des Transkripts. Erfinde nichts. Maximal 300 Wörter.
+
+ZIELKUNDE:
+${buildContext(target)}
+
+TRANSKRIPT:
+${transcript}`
+    return await generate(res, target, prompt, 1200)
   } catch (err) {
     return fail(res, err)
   }

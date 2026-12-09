@@ -1,1 +1,7 @@
-{}
+{
+  "/login/page": "app/login/page.js",
+  "/(protected)/akquise/[id]/page": "app/(protected)/akquise/[id]/page.js",
+  "/(protected)/page": "app/(protected)/page.js",
+  "/(protected)/akquise/page": "app/(protected)/akquise/page.js",
+  "/(protected)/akquise/[id]/prozess/page": "app/(protected)/akquise/[id]/prozess/page.js"
+}

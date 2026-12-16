@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import {
   LayoutDashboard,
@@ -18,7 +18,6 @@ import {
   Settings,
   FileCheck,
   Star,
-  Shuffle,
   Brain,
   Newspaper,
   GraduationCap,
@@ -68,7 +67,6 @@ const FEATURE_GATES = {
   '/tasks':             'tasks',
   '/timesheets':        'timesheets',
   '/key-accounts':      'key_accounts',
-  '/cross-selling':     'cross_selling',
   '/ai-opportunities':  'ai_opportunities',
   '/news':              'news_monitoring',
   '/skills':            'skills',
@@ -111,8 +109,6 @@ function legacyAcquisitionKey(key) {
 const ROLE_LABELS = {
   admin: 'Administrator',
   consultant: 'Berater',
-  manager: 'Manager',
-  viewer: 'Betrachter',
 }
 
 function featureKeyFor(href) {
@@ -133,20 +129,16 @@ const NAV_GROUPS = [
     label: 'Akquise',
     icon: Crosshair,
     items: [
-      { label: 'Zielkunden',    href: '/akquise',           icon: Crosshair },
-      { label: 'Outreach',      href: '/akquise/outreach',  icon: Send },
-      { label: 'Förderungen',   href: '/akquise/bafa',      icon: Banknote },
-      { label: 'Listen-Import', href: '/akquise/import',    icon: Upload },
-      { label: 'Sperrliste',    href: '/akquise/blocklist', icon: ShieldAlert },
-    ],
-  },
-  {
-    label: 'Akquise-Planung',
-    icon: BarChart3,
-    items: [
-      { label: 'Marktauswahl',      href: '/akquise/market',     icon: MapPin },
-      { label: 'Reporting',         href: '/akquise/reporting',  icon: BarChart3 },
-      { label: 'Akquise-Workflows', href: '/akquise/workflows',  icon: GitBranch, adminOnly: true },
+      { label: 'Akquise Dashboard',  href: '/akquise/dashboard',  icon: LayoutDashboard, acquisitionOnly: true },
+      { label: 'Mein Bereich',       href: '/mein-bereich?view=akquise', icon: Gauge, acquisitionOnly: true },
+      { label: 'Zielkunden',         href: '/akquise',            icon: Crosshair },
+      { label: 'Outreach',           href: '/akquise/outreach',   icon: Send },
+      { label: 'Förderungen',        href: '/akquise/bafa',       icon: Banknote },
+      { label: 'Listen-Import',      href: '/akquise/import',     icon: Upload },
+      { label: 'Sperrliste',         href: '/akquise/blocklist',  icon: ShieldAlert },
+      { label: 'Marktauswahl',       href: '/akquise/market',     icon: MapPin },
+      { label: 'Reporting',          href: '/akquise/reporting',  icon: BarChart3 },
+      { label: 'Akquise-Workflows',  href: '/akquise/workflows',  icon: GitBranch, adminOnly: true },
     ],
   },
   {
@@ -157,8 +149,9 @@ const NAV_GROUPS = [
       { label: 'Kontakte',    href: '/contacts',  icon: Users },
       { label: 'Aktivitäten', href: '/activities',icon: Activity },
       { label: 'Deals',       href: '/pipeline',  icon: TrendingUp },
-      { label: 'Angebote',    href: '/proposals', icon: FileText },
-      { label: 'Verträge',    href: '/contracts', icon: FileCheck },
+      { label: 'Angebote',     href: '/proposals',    icon: FileText },
+      { label: 'Verträge',     href: '/contracts',    icon: FileCheck },
+      { label: 'Key Accounts', href: '/key-accounts', icon: Star },
     ],
   },
   {
@@ -170,14 +163,6 @@ const NAV_GROUPS = [
       { label: 'Aufgaben',      href: '/tasks',       icon: CheckSquare },
       { label: 'Zeiterfassung', href: '/timesheets',  icon: Clock },
       { label: 'Dokumente',     href: '/documents',   icon: FolderOpen },
-    ],
-  },
-  {
-    label: 'Analyse',
-    icon: Star,
-    items: [
-      { label: 'Key Accounts',  href: '/key-accounts',  icon: Star },
-      { label: 'Cross-Selling', href: '/cross-selling', icon: Shuffle },
     ],
   },
   {
@@ -256,6 +241,7 @@ const ADMIN_GROUP = {
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
 export default function Sidebar() {
   const pathname = usePathname()
+  const searchParams = useSearchParams()
   const user = getUser()
   const isAdmin = user?.role === 'admin'
   const { can, loading: permsLoading, perms } = usePermissions()
@@ -311,10 +297,20 @@ export default function Sidebar() {
       const segment = pathname.split('/')[2]
       return Boolean(segment) && !AKQUISE_SUBPAGES.has(segment)
     }
-    // For hrefs with query params (e.g. /settings?tab=users): active = path matches
     const hrefPath = href.split('?')[0]
-    if (href.includes('?')) return pathname === hrefPath
-    return pathname === hrefPath || pathname.startsWith(hrefPath + '/')
+    if (href.includes('?')) {
+      // Muss Pfad UND alle Query-Params des hrefs treffen
+      if (pathname !== hrefPath) return false
+      const hrefPs = new URLSearchParams(href.split('?')[1] || '')
+      for (const [key, val] of hrefPs.entries()) {
+        if (searchParams.get(key) !== val) return false
+      }
+      return true
+    }
+    // Plain-Href: nicht aktiv wenn URL einen ?view=-Subview desselben Pfads hat
+    if (!(pathname === hrefPath || pathname.startsWith(hrefPath + '/'))) return false
+    if (pathname === hrefPath && searchParams.get('view')) return false
+    return true
   }
 
   const hasGranularAcquisition = Object.keys(perms || {}).some(
@@ -327,11 +323,12 @@ export default function Sidebar() {
 
   function isItemVisible(item) {
     if (profileReady && isPathHidden(item.href.split('?')[0])) return false
-    // adminOnly check comes BEFORE alwaysShow so it isn't bypassed
+    // adminOnly: Nicht-Admins ausschließen
     if (item.adminOnly && !isAdmin) return false
+    // Admin sieht alle verbleibenden Einträge (inkl. acquisitionOnly)
+    if (isAdmin) return true
     if (item.acquisitionOnly && !canAcquisition) return false
     if (item.alwaysShow) return true
-    if (isAdmin) return true
     const featureKey = featureKeyFor(item.href.split('?')[0])
     if (!featureKey) return true
     if (permsLoading) return false

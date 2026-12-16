@@ -47,7 +47,8 @@
       "WebFetch(domain:encrypted-tbn0.gstatic.com)",
       "Bash(dir:*)",
       "Bash(npx eslint:*)",
-      "Bash(New-Item:*)"
+      "Bash(New-Item:*)",
+      "Bash(git.exe:*)"
     ]
   }
 }

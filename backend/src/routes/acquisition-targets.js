@@ -54,12 +54,8 @@ const countInTalk = (counts) => agg().inTalkStatuses.reduce((sum, s) => sum + (c
 const countWon = (counts) => agg().wonStatuses.reduce((sum, s) => sum + (counts[s] || 0), 0);
 const countStatuses = (counts, statuses) => statuses.reduce((sum, s) => sum + (counts[s] || 0), 0);
 
-// Zuordnung der Sprint-Rollen auf die Einträge der Rollenverwaltung (PortalRole)
-const SPRINT_ROLE_IDS = {
-  lead: 'sprint-role-lead',
-  ki: 'sprint-role-ki',
-  sales: 'sprint-role-sales',
-};
+// Alle Vertrieb-User haben jetzt eine gemeinsame PortalRole
+const VERTRIEB_ROLE_ID = 'role-vertrieb';
 
 const TEAM_SLOTS = [
   { key: 'lead', label: 'Lead Berater' },
@@ -1110,7 +1106,7 @@ router.get('/reporting/pdf', async (req, res) => {
 // GET /api/acquisition/team/overview — Mitglieder + Zuweisungen je Zielkunde
 router.get('/team/overview', async (req, res) => {
   try {
-    const [members, targets, portalRoles, packages] = await Promise.all([
+    const [members, targets, packages] = await Promise.all([
       prisma.user.findMany({
         select: {
           id: true, name: true, email: true, role: true,
@@ -1128,23 +1124,13 @@ router.get('/team/overview', async (req, res) => {
         },
         orderBy: [{ priority: 'asc' }, { companyName: 'asc' }],
       }),
-      prisma.portalRole.findMany({
-        where: { id: { in: Object.values(SPRINT_ROLE_IDS) } },
-        select: { id: true, name: true },
-      }),
       prisma.acquisitionPackageInfo.findMany({
         select: { key: true, label: true },
         orderBy: { price: 'asc' },
       }),
     ]);
-    const roleName = Object.fromEntries(portalRoles.map((r) => [r.id, r.name]));
-    // Basis-Rollen (mit Labels aus der Rollenverwaltung)
-    const baseRoles = TEAM_SLOTS.map((slot) => ({
-      ...slot,
-      label: roleName[SPRINT_ROLE_IDS[slot.key]] || slot.label,
-    }));
-    const roles = baseRoles;
-    res.json({ members, targets, roles, packages });
+    // TEAM_SLOTS-Labels sind jetzt hardcoded (eine gemeinsame Vertrieb-PortalRole)
+    res.json({ members, targets, roles: TEAM_SLOTS, packages });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

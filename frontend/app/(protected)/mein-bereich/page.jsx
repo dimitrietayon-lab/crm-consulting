@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import MergedTabs from '@/components/ui/MergedTabs'
 import SprintMePage from '../akquise/me/page'
@@ -269,14 +270,42 @@ function AssignProjectModal({ subordinate, onClose, onAssigned }) {
 
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 export default function MeinBereichMergedPage() {
-  return (
-    <MergedTabs
-      crmLabel="Projekte & Team"
-      akquiseLabel="Akquise"
-      Primary={MeinBereichPage}
-      Secondary={SprintMePage}
-    />
-  )
+  const searchParams = useSearchParams()
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
+
+  if (!mounted) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      </div>
+    )
+  }
+
+  // Direktlink aus der Akquise-Gruppe → immer nur Akquise-Cockpit
+  if (searchParams.get('view') === 'akquise') return <SprintMePage />
+
+  const user = getUser()
+  const isAdmin = user?.role === 'admin'
+  const isVertrieb = user?.portalRoleId === 'role-vertrieb'
+
+  // Vertrieb-User → nur Akquise-Cockpit
+  if (isVertrieb) return <SprintMePage />
+
+  // Admin → beide Tabs
+  if (isAdmin) {
+    return (
+      <MergedTabs
+        crmLabel="Projekte & Team"
+        akquiseLabel="Akquise"
+        Primary={MeinBereichPage}
+        Secondary={SprintMePage}
+      />
+    )
+  }
+
+  // Berater → nur Projekte & Team
+  return <MeinBereichPage />
 }
 
 function MeinBereichPage() {

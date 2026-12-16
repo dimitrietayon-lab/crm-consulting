@@ -78,101 +78,59 @@ async function main() {
   }
   console.log(`  Created/updated ${featureData.length} features`);
 
-  // ─── Roles ──────────────────────────────────────────────────────────────────
+  // ─── Roles (vereinfacht: Berater + Vertrieb) ────────────────────────────────
   const roleData = [
-    { name: 'Administrator',    description: 'Vollzugriff auf alle Module', isSystem: true },
-    { name: 'Senior Consultant',description: 'Zugriff auf CRM, Vertrieb, PMO und Analyse' },
-    { name: 'Consultant',       description: 'Zugriff auf CRM, PMO und Personal' },
-    { name: 'Finance Manager',  description: 'Zugriff auf Fi & Co und PMO' },
-    { name: 'Viewer',           description: 'Nur-Lese-Zugriff auf CRM' },
+    { id: 'role-berater',  name: 'Berater',  description: 'Zugriff auf CRM, Mandate und PMO' },
+    { id: 'role-vertrieb', name: 'Vertrieb', description: 'Zugriff auf alle Akquise-Module' },
   ];
 
   const roles = {};
   for (const r of roleData) {
     roles[r.name] = await prisma.portalRole.upsert({
-      where: { name: r.name },
+      where: { id: r.id },
       create: r,
-      update: { description: r.description, isSystem: r.isSystem || false },
+      update: { name: r.name, description: r.description },
     });
     console.log(`  Role: ${r.name}`);
   }
 
   // ─── Role Permissions ────────────────────────────────────────────────────────
 
-  async function setPermissions(roleName, permList) {
-    const roleId = roles[roleName].id;
-    // Delete existing
+  // Berater: Vollzugriff auf alle Standard-Features (nicht Akquise)
+  {
+    const roleId = roles['Berater'].id;
     await prisma.portalRolePermission.deleteMany({ where: { roleId } });
-    // Create new
-    const data = permList.map(([featureKey, canView, canCreate, canEdit, canDelete]) => ({
-      roleId,
-      featureId: features[featureKey].id,
-      canView: !!canView,
-      canCreate: !!canCreate,
-      canEdit: !!canEdit,
-      canDelete: !!canDelete,
-    }));
-    await prisma.portalRolePermission.createMany({ data });
+    const standardFeatures = Object.values(features);
+    if (standardFeatures.length > 0) {
+      await prisma.portalRolePermission.createMany({
+        data: standardFeatures.map((f) => ({
+          roleId,
+          featureId: f.id,
+          canView: true, canCreate: true, canEdit: true, canDelete: true,
+        })),
+      });
+    }
+    console.log(`  Berater permissions: ${standardFeatures.length} features`);
   }
 
-  const all = Object.keys(features);
-  const allFull = all.map((k) => [k, true, true, true, true]);
-
-  // Administrator: full access
-  await setPermissions('Administrator', allFull);
-
-  // Senior Consultant: CRM + Vertrieb + PMO + Analyse (read/create/edit, no delete for finance)
-  await setPermissions('Senior Consultant', [
-    ['accounts',          1,1,1,0],
-    ['contacts',          1,1,1,0],
-    ['activities',        1,1,1,0],
-    ['documents',         1,1,1,0],
-    ['pipeline',          1,1,1,0],
-    ['proposals',         1,1,1,0],
-    ['contracts',         1,1,0,0],
-    ['projects',          1,1,1,0],
-    ['tasks',             1,1,1,1],
-    ['timesheets',        1,1,1,0],
-    ['network',           1,0,0,0],
-    ['key_accounts',      1,1,1,0],
-    ['cross_selling',     1,0,0,0],
-    ['compliance',        1,1,1,0],
-    ['expenses',          1,1,1,0],
-    ['leave',             1,1,1,0],
-    ['workflows',         1,1,1,0],
-  ]);
-
-  // Consultant: CRM + PMO + Personal (own work)
-  await setPermissions('Consultant', [
-    ['accounts',          1,0,0,0],
-    ['contacts',          1,0,0,0],
-    ['activities',        1,1,1,0],
-    ['documents',         1,1,0,0],
-    ['projects',          1,0,0,0],
-    ['tasks',             1,1,1,0],
-    ['timesheets',        1,1,1,0],
-    ['expenses',          1,1,1,0],
-    ['leave',             1,1,0,0],
-  ]);
-
-  // Finance Manager: Fi & Co + PMO read
-  await setPermissions('Finance Manager', [
-    ['projects',          1,0,0,0],
-    ['timesheets',        1,0,0,0],
-    ['expenses',          1,1,1,1],
-    ['invoices',          1,1,1,1],
-    ['incoming_invoices', 1,1,1,1],
-    ['leave',             1,0,0,0],
-    ['workflows',         1,1,1,0],
-  ]);
-
-  // Viewer: CRM read-only
-  await setPermissions('Viewer', [
-    ['accounts',          1,0,0,0],
-    ['contacts',          1,0,0,0],
-    ['activities',        1,0,0,0],
-    ['documents',         1,0,0,0],
-  ]);
+  // Vertrieb: Vollzugriff auf alle Akquise-Features (via Migrationen angelegt)
+  {
+    const roleId = roles['Vertrieb'].id;
+    await prisma.portalRolePermission.deleteMany({ where: { roleId } });
+    const acqFeatures = await prisma.portalFeature.findMany({
+      where: { key: { startsWith: 'acquisition_' } },
+    });
+    if (acqFeatures.length > 0) {
+      await prisma.portalRolePermission.createMany({
+        data: acqFeatures.map((f) => ({
+          roleId,
+          featureId: f.id,
+          canView: true, canCreate: true, canEdit: true, canDelete: true,
+        })),
+      });
+    }
+    console.log(`  Vertrieb permissions: ${acqFeatures.length} acquisition features`);
+  }
 
   console.log('  Role permissions set');
   console.log('Portal RBAC seed complete!');

@@ -21,20 +21,20 @@
       "static/chunks/main-app.js",
       "static/chunks/app/login/page.js"
     ],
-    "/(protected)/akquise/page": [
+    "/(protected)/mein-bereich/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
-      "static/chunks/app/(protected)/akquise/page.js"
+      "static/chunks/app/(protected)/mein-bereich/page.js"
     ],
-    "/(protected)/akquise/[id]/page": [
+    "/(protected)/akquise/reporting/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
-      "static/chunks/app/(protected)/akquise/[id]/page.js"
+      "static/chunks/app/(protected)/akquise/reporting/page.js"
     ],
-    "/(protected)/akquise/[id]/prozess/page": [
+    "/(protected)/akquise/dashboard/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
-      "static/chunks/app/(protected)/akquise/[id]/prozess/page.js"
+      "static/chunks/app/(protected)/akquise/dashboard/page.js"
     ]
   }
 }

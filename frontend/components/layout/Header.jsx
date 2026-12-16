@@ -25,7 +25,6 @@ const PAGE_TITLES = {
   '/documents': 'Dokumente',
   '/segments': 'Segmente',
   '/key-accounts': 'Key Account Management',
-  '/cross-selling': 'Cross-Selling',
   '/ai-opportunities': 'KI-Opportunities',
   '/news': 'News-Monitoring',
   '/skills': 'Skills',

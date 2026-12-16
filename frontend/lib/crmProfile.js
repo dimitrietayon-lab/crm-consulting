@@ -16,7 +16,6 @@ export const CRM_HIDDEN_MODULES = [
   { key: 'leave',             label: 'Abwesenheiten',       group: 'Personal',        route: '/leave',             reason: 'HR-Prozess' },
   { key: 'lohnverwaltung',    label: 'Lohnverwaltung',      group: 'Personal',        route: '/lohnverwaltung',    reason: 'Payroll – HR-System' },
   { key: 'timesheets',        label: 'Zeiterfassung',       group: 'PMO',             route: '/timesheets',        reason: 'Abrechnung/PM – nicht im CRM-Profil' },
-  { key: 'mein-bereich',      label: 'Mein Bereich',        group: 'Portal',          route: '/mein-bereich',      reason: 'Persönliche Übersicht ohne Kundenbezug' },
   { key: 'skills',            label: 'Skill-Matching',      group: 'KI & Analyse',    route: '/skills',            reason: 'Resourcenplanung, nicht Vertrieb' },
   { key: 'workflows',         label: 'Workflows',           group: 'Automatisierung', route: '/workflows',         reason: 'Technische Automatisierung' },
 ]
